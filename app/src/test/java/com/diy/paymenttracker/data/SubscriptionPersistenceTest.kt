@@ -51,7 +51,7 @@ class SubscriptionPersistenceTest {
             assertEquals(IntervalUnit.MONTH, stored.intervalUnit)
             assertEquals(1, stored.intervalCount)
             assertEquals(LocalDate.of(2026, 10, 15), stored.firstPaymentDate)
-            assertEquals("13.99 USD", stored.formattedAmount)
+            assertEquals("13,99 USD", stored.formattedAmount)
             assertEquals("раз в месяц", stored.intervalPhrase)
         } finally {
             database.close()

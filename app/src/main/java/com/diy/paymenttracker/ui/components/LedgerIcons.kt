@@ -114,3 +114,76 @@ fun ListIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Primary, 
         }
     }
 }
+
+/** The settings glyph: a ringed hub with eight spokes, for the Настройки tab. */
+@Composable
+fun SettingsIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.InkSecondary, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        val hub = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(tint, radius = size.width * 0.3f, center = hub, style = Stroke(width = stroke))
+        drawCircle(tint, radius = size.width * 0.11f, center = hub, style = Stroke(width = stroke))
+        repeat(8) { index ->
+            val radians = Math.toRadians(index * 45.0)
+            val inner = size.width * 0.3f
+            val outer = size.width * 0.44f
+            val dx = cos(radians).toFloat()
+            val dy = sin(radians).toFloat()
+            drawLine(
+                tint,
+                Offset(hub.x + inner * dx, hub.y + inner * dy),
+                Offset(hub.x + outer * dx, hub.y + outer * dy),
+                stroke,
+                StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** A generic currency sign: a ringed coin with a struck line, for the base-currency row. */
+@Composable
+fun CurrencyIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Primary, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawCircle(tint, radius = size.width * 0.4f, center = Offset(size.width / 2f, size.height / 2f), style = Stroke(width = stroke))
+        drawLine(tint, Offset(size.width * 0.5f, size.height * 0.32f), Offset(size.width * 0.5f, size.height * 0.68f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.34f, size.height * 0.45f), Offset(size.width * 0.66f, size.height * 0.45f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.34f, size.height * 0.58f), Offset(size.width * 0.66f, size.height * 0.58f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Two opposed arrows: the "обновить курсы" row. */
+@Composable
+fun RatesIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Blue, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawLine(tint, Offset(size.width * 0.18f, size.height * 0.36f), Offset(size.width * 0.78f, size.height * 0.36f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.66f, size.height * 0.22f), Offset(size.width * 0.8f, size.height * 0.36f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.82f, size.height * 0.64f), Offset(size.width * 0.22f, size.height * 0.64f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.34f, size.height * 0.5f), Offset(size.width * 0.2f, size.height * 0.64f), stroke, StrokeCap.Round)
+    }
+}
+
+/** A padlock: the "данные только на устройстве" note. */
+@Composable
+fun LockIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Teal, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.2f, size.height * 0.45f),
+            size = Size(size.width * 0.6f, size.height * 0.4f),
+            cornerRadius = CornerRadius(size.width * 0.1f),
+            style = Stroke(width = stroke),
+        )
+        drawArc(
+            color = tint,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(size.width * 0.31f, size.height * 0.2f),
+            size = Size(size.width * 0.38f, size.height * 0.5f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}

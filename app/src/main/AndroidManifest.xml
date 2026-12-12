@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- INV-8: nothing leaves the device, so the app requests no network permission. -->
+    <!-- INV-6: the FX rate request is the app's only network call, so INTERNET is its only
+         permission. INV-7: that call goes to api.frankfurter.dev v2 and nowhere else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- INV-8: subscriptions and settings stay on the device. -->
     <application
         android:name=".PaymentTrackerApplication"
         android:allowBackup="false"

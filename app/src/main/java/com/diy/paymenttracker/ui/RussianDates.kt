@@ -13,10 +13,14 @@ object RussianDates {
     private val shortFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
     private val monthTitleFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", locale)
     private val monthNameFormatter = DateTimeFormatter.ofPattern("LLLL", locale)
+    private val numericFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
     fun full(date: LocalDate): String = fullFormatter.format(date)
 
     fun short(date: LocalDate): String = shortFormatter.format(date)
+
+    /** "12.12.2026" — the rate date, as the settings mockup prints it. */
+    fun numeric(date: LocalDate): String = numericFormatter.format(date)
 
     /** "Октябрь 2026" — the hero card's caption. */
     fun monthTitle(month: YearMonth): String = capitalize(monthTitleFormatter.format(month))

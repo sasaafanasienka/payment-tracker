@@ -21,6 +21,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.diy.paymenttracker.PaymentTrackerApplication
 import com.diy.paymenttracker.data.SubscriptionRepository
+import com.diy.paymenttracker.data.fx.FxRates
+import com.diy.paymenttracker.data.settings.SettingsRepository
 import com.diy.paymenttracker.ui.calendar.CalendarScreen
 import com.diy.paymenttracker.ui.calendar.CalendarViewModel
 import com.diy.paymenttracker.ui.components.AppTab
@@ -29,17 +31,21 @@ import com.diy.paymenttracker.ui.form.NewSubscriptionScreen
 import com.diy.paymenttracker.ui.form.NewSubscriptionViewModel
 import com.diy.paymenttracker.ui.list.SubscriptionsScreen
 import com.diy.paymenttracker.ui.list.SubscriptionsViewModel
+import com.diy.paymenttracker.ui.settings.SettingsScreen
+import com.diy.paymenttracker.ui.settings.SettingsViewModel
 import java.time.LocalDate
 
 /**
- * Two destinations — the payment calendar and the subscription list — plus the add form. The
- * calendar is home, as the approved mockup sets it; the mockup's other two tabs stay out until
- * the stories that own them exist.
+ * Three destinations — the payment calendar, the subscription list and Настройки, where the base
+ * currency lives — plus the add form. The calendar is home, as the approved mockup sets it; the
+ * mockup's Отчёты tab stays out because the epic does not need it.
  */
 @Composable
 fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val application = LocalContext.current.applicationContext as PaymentTrackerApplication
     val repository: SubscriptionRepository = application.container.subscriptionRepository
+    val settings: SettingsRepository = application.container.settingsRepository
+    val fxRates: FxRates = application.container.fxRates
 
     var tab by rememberSaveable { mutableStateOf(AppTab.CALENDAR) }
     var showForm by rememberSaveable { mutableStateOf(false) }
@@ -55,12 +61,17 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val formFactory = remember(repository) {
         viewModelFactory { initializer { NewSubscriptionViewModel(repository) } }
     }
-    val calendarFactory = remember(repository) {
-        viewModelFactory { initializer { CalendarViewModel(repository) } }
+    val calendarFactory = remember(repository, settings, fxRates) {
+        viewModelFactory { initializer { CalendarViewModel(repository, settings = settings, fx = fxRates) } }
+    }
+    val settingsFactory = remember(settings, fxRates, repository) {
+        viewModelFactory { initializer { SettingsViewModel(settings, fxRates, repository) } }
     }
 
     val listViewModel: SubscriptionsViewModel = viewModel(factory = listFactory)
     val subscriptions by listViewModel.subscriptions.collectAsStateWithLifecycle()
+    val baseCurrency by settings.baseCurrency.collectAsStateWithLifecycle()
+    val fxState by fxRates.state.collectAsStateWithLifecycle()
 
     if (showForm) {
         val formViewModel: NewSubscriptionViewModel =
@@ -88,7 +99,9 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
         )
     } else {
         val calendarViewModel: CalendarViewModel = viewModel(factory = calendarFactory)
+        val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
         val calendarState by calendarViewModel.state.collectAsStateWithLifecycle()
+        val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
         val openForm = {
             formSession += 1
@@ -109,6 +122,13 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
                         subscriptions = subscriptions,
                         onAddClick = openForm,
                         today = today,
+                        baseCurrency = baseCurrency,
+                        rates = fxState.snapshot?.takeIf { fxState.base == baseCurrency },
+                    )
+                    AppTab.SETTINGS -> SettingsScreen(
+                        state = settingsState,
+                        onBaseCurrencyChange = settingsViewModel::onBaseCurrencyChange,
+                        onRefreshRates = settingsViewModel::onRefreshRates,
                     )
                 }
             }

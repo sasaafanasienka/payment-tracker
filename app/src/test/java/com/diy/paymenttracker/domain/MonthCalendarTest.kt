@@ -69,8 +69,8 @@ class MonthCalendarTest {
             listOf(MoneyTotal("RUB", 39900L), MoneyTotal("USD", 35299L)),
             model.totals,
         )
-        assertEquals("352.99 USD", model.totals.single { it.currency == "USD" }.formatted)
-        assertEquals("399.00 RUB", model.totals.single { it.currency == "RUB" }.formatted)
+        assertEquals("352,99 USD", model.totals.single { it.currency == "USD" }.formatted)
+        assertEquals("399,00 RUB", model.totals.single { it.currency == "RUB" }.formatted)
         assertEquals(listOf(MoneyTotal("USD", 33900L)), model.annualTotals)
         assertEquals(3, model.paymentCount)
     }

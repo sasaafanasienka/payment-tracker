@@ -52,9 +52,9 @@ class CalendarScreenTest {
 
         compose.onNodeWithText("Октябрь 2026").assertIsDisplayed()
         compose.onNodeWithText("Октябрь").assertIsDisplayed()
-        compose.onNodeWithText("352.99 USD").assertIsDisplayed()
-        compose.onNodeWithText("399.00 RUB").assertIsDisplayed()
-        compose.onNodeWithText("из них годовых 339.00 USD").assertIsDisplayed()
+        compose.onNodeWithText("352,99 USD").assertIsDisplayed()
+        compose.onNodeWithText("399,00 RUB").assertIsDisplayed()
+        compose.onNodeWithText("из них годовых 339,00 USD").assertIsDisplayed()
     }
 
     @Test
@@ -103,7 +103,7 @@ class CalendarScreenTest {
 
         compose.onNodeWithText("15 октября 2026").assertIsDisplayed()
         compose.onNodeWithText("Netflix").assertIsDisplayed()
-        compose.onNodeWithText("13.99 USD").assertIsDisplayed()
+        compose.onNodeWithText("13,99 USD").assertIsDisplayed()
     }
 
     @Test
@@ -124,7 +124,7 @@ class CalendarScreenTest {
         // Three services on their own line, in full: the row grows instead of clipping one.
         compose.onNodeWithText("Netflix, Adobe Creative Cloud, Spotify Premium").assertIsDisplayed()
         // The hero's month total and the selected day's total are both 362.98 USD here.
-        compose.onAllNodesWithText("362.98 USD").assertCountEquals(2)
+        compose.onAllNodesWithText("362,98 USD").assertCountEquals(2)
     }
 
     @Test

@@ -5,11 +5,11 @@ data class MoneyTotal(
     val currency: String,
     val amountMinor: Long,
 ) {
-    /** "352.99" — the app's single money format, settled by story 1. */
+    /** "352,99" — the app's single money format, settled by story 1. */
     val amountText: String
         get() = Money.formatAmount(amountMinor, currency)
 
-    /** "352.99 USD". */
+    /** "352,99 USD". */
     val formatted: String
         get() = "$amountText $currency"
 }

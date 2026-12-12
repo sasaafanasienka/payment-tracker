@@ -53,12 +53,21 @@ class MoneyTest {
 
     @Test
     fun `formats minor units back to the original amount with its currency`() {
-        assertEquals("13.99", Money.formatAmount(1399, "USD"))
-        assertEquals("13.99 USD", Money.formatWithCurrency(1399, "USD"))
-        assertEquals("339.00 USD", Money.formatWithCurrency(33900, "USD"))
-        assertEquals("399.00 RUB", Money.formatWithCurrency(39900, "RUB"))
+        // The design system and the mockups print a Russian decimal comma: "352,99 USD".
+        assertEquals("13,99", Money.formatAmount(1399, "USD"))
+        assertEquals("13,99 USD", Money.formatWithCurrency(1399, "USD"))
+        assertEquals("339,00 USD", Money.formatWithCurrency(33900, "USD"))
+        assertEquals("399,00 RUB", Money.formatWithCurrency(39900, "RUB"))
         assertEquals("500 JPY", Money.formatWithCurrency(500, "JPY"))
-        assertEquals("399.00 BYN", Money.formatWithCurrency(39900, "BYN"))
+        assertEquals("399,00 BYN", Money.formatWithCurrency(39900, "BYN"))
+        assertEquals("0,00 BYN", Money.formatWithCurrency(0, "BYN"))
+    }
+
+    @Test
+    fun `the separator is a comma and the thousand separator is never a thin space`() {
+        assertEquals("352,99 USD", Money.formatWithCurrency(35299, "USD"))
+        assertEquals("1234,50 USD", Money.formatWithCurrency(123450, "USD"))
+        assertEquals("399,00 RUB", Money.formatWithCurrency(39900, "RUB"))
     }
 
     @Test

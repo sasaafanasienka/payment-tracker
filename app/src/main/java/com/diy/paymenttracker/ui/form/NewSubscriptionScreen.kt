@@ -150,7 +150,7 @@ fun NewSubscriptionScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Сумма хранится в оригинальной валюте.\nПересчёт в базовую появится позже.",
+                    text = "Сумма хранится в оригинальной валюте.\nПересчёт в базовую — по сохранённому курсу.",
                     modifier = Modifier.fillMaxWidth(),
                     style = LedgerText.Meta.copy(fontSize = 11.sp, lineHeight = 16.sp),
                     color = LedgerColors.InkSecondary,

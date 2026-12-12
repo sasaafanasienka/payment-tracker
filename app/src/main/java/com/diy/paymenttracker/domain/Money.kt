@@ -36,11 +36,18 @@ object Money {
         }.getOrNull()
     }
 
-    /** "1399" + "USD" -> "13.99". */
+    /**
+     * "1399" + "USD" -> "13,99". The decimal separator is the Russian comma the design system and
+     * the approved mockups print (`352,99 USD`), while [parseMinorUnits] keeps accepting either.
+     */
     fun formatAmount(amountMinor: Long, currencyCode: String): String =
-        BigDecimal.valueOf(amountMinor, fractionDigits(currencyCode)).toPlainString()
+        BigDecimal.valueOf(amountMinor, fractionDigits(currencyCode))
+            .toPlainString()
+            .replace('.', DECIMAL_SEPARATOR)
 
-    /** "1399" + "USD" -> "13.99 USD". */
+    /** "1399" + "USD" -> "13,99 USD". */
     fun formatWithCurrency(amountMinor: Long, currencyCode: String): String =
         "${formatAmount(amountMinor, currencyCode)} $currencyCode"
+
+    private const val DECIMAL_SEPARATOR = ','
 }

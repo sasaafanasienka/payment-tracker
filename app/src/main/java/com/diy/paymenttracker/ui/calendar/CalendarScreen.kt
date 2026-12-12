@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.diy.paymenttracker.domain.CalendarCell
 import com.diy.paymenttracker.domain.CalendarDay
 import com.diy.paymenttracker.domain.CalendarMonthModel
-import com.diy.paymenttracker.domain.MoneyTotal
+import com.diy.paymenttracker.domain.MonthMoney
 import com.diy.paymenttracker.domain.RussianPlurals
 import com.diy.paymenttracker.ui.RussianDates
 import com.diy.paymenttracker.ui.components.ChevronLeftIcon
@@ -85,12 +85,19 @@ fun CalendarScreen(
                 item {
                     MonthHero(
                         month = state.month,
+                        money = state.monthMoney,
                         onPreviousMonth = onPreviousMonth,
                         onNextMonth = onNextMonth,
                     )
                 }
                 item {
-                    MonthCard(month = state.month, selectedDate = state.selectedDate, today = state.today, onSelectDate = onSelectDate)
+                    MonthCard(
+                        month = state.month,
+                        selectedDate = state.selectedDate,
+                        today = state.today,
+                        onSelectDate = onSelectDate,
+                        dayMoney = state::dayMoney,
+                    )
                 }
                 if (!state.hasSubscriptions) {
                     item { CalendarEmptyPrompt(onAddClick = onAddClick) }
@@ -103,6 +110,7 @@ fun CalendarScreen(
 @Composable
 private fun MonthHero(
     month: CalendarMonthModel,
+    money: MonthMoney,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
 ) {
@@ -144,23 +152,52 @@ private fun MonthHero(
                 color = LedgerColors.OnPrimary.copy(alpha = 0.78f),
             )
             Spacer(modifier = Modifier.height(2.dp))
-            if (month.totals.isEmpty()) {
-                // REQ-22: no payment means no currency to label the zero with yet.
-                Text(text = "0", style = LedgerText.Display, color = LedgerColors.OnPrimary)
-            } else {
-                month.totals.forEachIndexed { index, total ->
+            when {
+                // REQ-22: no payment means no currency to label the zero with until a base is chosen.
+                month.totals.isEmpty() && money.baseTotal == null -> {
+                    Text(text = "0", style = LedgerText.Display, color = LedgerColors.OnPrimary)
+                }
+                // REQ-30: the base figure leads, the untouched originals stay beside it.
+                money.baseTotal != null -> {
                     Text(
-                        text = total.formatted,
-                        style = if (index == 0) LedgerText.Display else LedgerText.Title,
+                        text = money.baseTotal.primaryText,
+                        style = LedgerText.Display,
                         color = LedgerColors.OnPrimary,
-                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 2.dp),
                     )
+                    if (money.lines.any { it.isConverted }) {
+                        Text(
+                            text = money.originalsText,
+                            style = LedgerText.Meta,
+                            color = LedgerColors.OnPrimary.copy(alpha = 0.86f),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                // No base currency, or no rate at all: story 2's per-currency figures, never a
+                // partial sum presented as the month's total (REQ-29).
+                else -> {
+                    month.totals.forEachIndexed { index, total ->
+                        Text(
+                            text = total.formatted,
+                            style = if (index == 0) LedgerText.Display else LedgerText.Title,
+                            color = LedgerColors.OnPrimary,
+                            modifier = Modifier.padding(top = if (index == 0) 0.dp else 2.dp),
+                        )
+                    }
                 }
             }
-            if (month.annualTotals.isNotEmpty()) {
+            if (money.missing.isNotEmpty()) {
+                Text(
+                    text = "нет курса: " + money.missing.joinToString(", "),
+                    style = LedgerText.Meta.copy(fontSize = 11.sp),
+                    color = LedgerColors.OnPrimary.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            money.annualText?.let { annual ->
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "из них годовых " + month.annualTotals.joinToString(" · ") { it.formatted },
+                    text = "из них годовых $annual",
                     style = LedgerText.Meta,
                     color = LedgerColors.OnPrimary,
                     maxLines = 1,
@@ -169,6 +206,15 @@ private fun MonthHero(
                         .clip(LedgerShapes.Full)
                         .background(LedgerColors.OnPrimary.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+            // REQ-28: which day the converted figures belong to, whether they are fresh or cached.
+            money.rateDate?.let { date ->
+                Text(
+                    text = "курс на ${RussianDates.numeric(date)}",
+                    style = LedgerText.Meta.copy(fontSize = 10.sp),
+                    color = LedgerColors.OnPrimary.copy(alpha = 0.66f),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
         }
@@ -200,6 +246,7 @@ private fun MonthCard(
     selectedDate: LocalDate?,
     today: LocalDate,
     onSelectDate: (LocalDate) -> Unit,
+    dayMoney: (CalendarDay) -> MonthMoney,
 ) {
     val selectedDay = selectedDate?.let(month::day)
     val revealRequester = remember { BringIntoViewRequester() }
@@ -277,6 +324,7 @@ private fun MonthCard(
         selectedDay?.let { day ->
             DayDetail(
                 day = day,
+                money = dayMoney(day),
                 modifier = Modifier.bringIntoViewRequester(revealRequester),
             )
         }
@@ -351,7 +399,7 @@ private fun DayCell(
 }
 
 @Composable
-private fun DayDetail(day: CalendarDay, modifier: Modifier = Modifier) {
+private fun DayDetail(day: CalendarDay, money: MonthMoney, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalDivider(
             thickness = 1.dp,
@@ -370,7 +418,7 @@ private fun DayDetail(day: CalendarDay, modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = dayTotalText(day.totals),
+                text = dayTotalText(money),
                 style = LedgerText.Amount.copy(fontSize = 14.sp),
                 color = LedgerColors.Coral,
                 maxLines = 1,
@@ -387,6 +435,16 @@ private fun DayDetail(day: CalendarDay, modifier: Modifier = Modifier) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (money.baseTotal != null && money.lines.any { it.isConverted }) {
+            // REQ-30: the originals stay beside the day's converted total.
+            Text(
+                text = money.originalsText,
+                style = LedgerText.Meta.copy(fontSize = 11.sp),
+                color = LedgerColors.InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -402,8 +460,8 @@ private fun dayServicesText(day: CalendarDay): String {
 
 private const val MAX_LISTED_SERVICES = 3
 
-private fun dayTotalText(totals: List<MoneyTotal>): String =
-    totals.joinToString(" · ") { it.formatted }.ifEmpty { "0" }
+private fun dayTotalText(money: MonthMoney): String =
+    money.baseTotal?.primaryText ?: money.originalsText.ifEmpty { "0" }
 
 @Composable
 private fun CalendarEmptyPrompt(onAddClick: () -> Unit) {

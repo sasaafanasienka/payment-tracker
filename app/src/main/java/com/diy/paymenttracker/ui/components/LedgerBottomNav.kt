@@ -31,12 +31,13 @@ import com.diy.paymenttracker.ui.theme.LedgerShapes
 import com.diy.paymenttracker.ui.theme.LedgerText
 
 /**
- * The app's destinations. The approved mockup draws four tabs; the epic puts Отчёты and
- * Настройки out of scope, so two real ones remain rather than two dead ones.
+ * The app's destinations. The approved mockup draws four tabs; the epic puts Отчёты out of scope,
+ * so three real ones remain — Настройки arrived with the base currency in story 3.
  */
 enum class AppTab(val label: String) {
     CALENDAR("Календарь"),
     SUBSCRIPTIONS("Подписки"),
+    SETTINGS("Настройки"),
 }
 
 /** White bar with the active tab's icon in an indigo-soft pill (`.bottomnav` in the mockup). */
@@ -83,6 +84,11 @@ fun LedgerBottomNav(
                                 strokeWidth = 1.8.dp,
                             )
                             AppTab.SUBSCRIPTIONS -> ListIcon(
+                                modifier = Modifier.size(19.dp),
+                                tint = tint,
+                                strokeWidth = 1.8.dp,
+                            )
+                            AppTab.SETTINGS -> SettingsIcon(
                                 modifier = Modifier.size(19.dp),
                                 tint = tint,
                                 strokeWidth = 1.8.dp,

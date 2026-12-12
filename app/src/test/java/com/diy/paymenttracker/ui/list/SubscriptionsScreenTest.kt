@@ -56,7 +56,7 @@ class SubscriptionsScreenTest {
         }
 
         compose.onNodeWithText("Netflix").assertIsDisplayed()
-        compose.onNodeWithText("13.99 USD").assertIsDisplayed()
+        compose.onNodeWithText("13,99 USD").assertIsDisplayed()
         compose.onNodeWithText(
             "раз в месяц · ${RussianDates.short(subscription.firstPaymentDate)}",
         ).assertIsDisplayed()

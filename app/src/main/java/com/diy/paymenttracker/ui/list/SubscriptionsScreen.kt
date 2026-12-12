@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diy.paymenttracker.domain.DisplayedMoney
+import com.diy.paymenttracker.domain.FxSnapshot
 import com.diy.paymenttracker.domain.PaymentSchedule
 import com.diy.paymenttracker.domain.Subscription
 import com.diy.paymenttracker.ui.RussianDates
@@ -51,6 +53,8 @@ fun SubscriptionsScreen(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
+    baseCurrency: String? = null,
+    rates: FxSnapshot? = null,
 ) {
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
@@ -73,6 +77,8 @@ fun SubscriptionsScreen(
                 SubscriptionList(
                     subscriptions = subscriptions,
                     today = today,
+                    baseCurrency = baseCurrency,
+                    rates = rates,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -84,6 +90,8 @@ fun SubscriptionsScreen(
 private fun SubscriptionList(
     subscriptions: List<Subscription>,
     today: LocalDate,
+    baseCurrency: String?,
+    rates: FxSnapshot?,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -106,7 +114,13 @@ private fun SubscriptionList(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 subscriptions.forEachIndexed { index, subscription ->
-                    SubscriptionRow(subscription = subscription, index = index, today = today)
+                    SubscriptionRow(
+                        subscription = subscription,
+                        index = index,
+                        today = today,
+                        baseCurrency = baseCurrency,
+                        rates = rates,
+                    )
                     if (index != subscriptions.lastIndex) {
                         HorizontalDivider(thickness = 1.dp, color = LedgerColors.Hairline)
                     }
@@ -125,7 +139,19 @@ private val tilePalette = listOf(
 )
 
 @Composable
-private fun SubscriptionRow(subscription: Subscription, index: Int, today: LocalDate) {
+private fun SubscriptionRow(
+    subscription: Subscription,
+    index: Int,
+    today: LocalDate,
+    baseCurrency: String?,
+    rates: FxSnapshot?,
+) {
+    val money = DisplayedMoney.line(
+        amountMinor = subscription.amountMinor,
+        currency = subscription.currency,
+        base = baseCurrency,
+        snapshot = rates,
+    )
     val (tint, tileBackground) = tilePalette[index % tilePalette.size]
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp),
@@ -168,13 +194,26 @@ private fun SubscriptionRow(subscription: Subscription, index: Int, today: Local
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = subscription.formattedAmount,
-            style = LedgerText.Amount,
-            color = LedgerColors.Coral,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = money.primaryText,
+                style = LedgerText.Amount,
+                color = LedgerColors.Coral,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+            )
+            // REQ-30: the untouched original beneath the converted figure. REQ-33: an amount in
+            // the base currency has none, so the row stays a single line.
+            money.secondaryText?.let { original ->
+                Text(
+                    text = original,
+                    style = LedgerText.Meta.copy(fontSize = 11.sp),
+                    color = LedgerColors.InkSecondary,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

@@ -38,7 +38,7 @@ class SubscriptionDraftTest {
         assertEquals(IntervalUnit.MONTH, subscription.intervalUnit)
         assertEquals(1, subscription.intervalCount)
         assertEquals(validDate, subscription.firstPaymentDate)
-        assertEquals("13.99 USD", subscription.formattedAmount)
+        assertEquals("13,99 USD", subscription.formattedAmount)
         assertEquals("раз в месяц", subscription.intervalPhrase)
     }
 
