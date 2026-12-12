@@ -3,7 +3,7 @@ title: 'Story 1 — Users add subscriptions that survive a restart'
 type: feature
 ticket: '1'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'c37e235a305bc5964fa2c0a846d69169235d6c0f'
 route: full
 route_source: auto

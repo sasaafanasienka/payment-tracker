@@ -3,7 +3,7 @@ title: 'Story 3 — Users see every amount in one base currency'
 type: feature
 ticket: '3'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '5045b4835321dd66d5ed071363b04872087bf20c'
 route: full
 route_source: auto

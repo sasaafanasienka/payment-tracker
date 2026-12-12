@@ -3,7 +3,7 @@ title: 'Story 2 — Users read their month on a payment calendar'
 type: feature
 ticket: '2'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'd266602de565887f43dcfe491e11f8e7984f8908'
 route: full
 route_source: auto

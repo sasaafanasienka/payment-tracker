@@ -3,7 +3,7 @@ title: 'Story 4 — Users move their data with JSON export and import'
 type: feature
 ticket: '4'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '6b3253a94b1210c7788fd6ca89f9e872862599d3'
 route: full
 route_source: auto
