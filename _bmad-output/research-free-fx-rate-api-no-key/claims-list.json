@@ -1,0 +1,14 @@
+[
+  {"claim": "Frankfurter free for commercial use, no attribution required, no quotas, no IP logging", "class": "terms", "pub_date": "2026-12"},
+  {"claim": "Frankfurter v2 serves BYN as base and quote", "class": "coverage", "pub_date": "2026-12"},
+  {"claim": "Frankfurter v1 omits BYN: 404 as base, silent drop as quote", "class": "coverage", "pub_date": "2026-12"},
+  {"claim": "open.er-api.com answers keyless with BYN/RUB/EUR", "class": "availability", "pub_date": "2026-12"},
+  {"claim": "exchangerate.host is now key-gated under APILayer", "class": "availability", "pub_date": "2026-12"},
+  {"claim": "fawazahmed0 currency-api is a single-maintainer repo, no license, last push 2025-07-29", "class": "longevity", "pub_date": "2026-12"},
+  {"claim": "NBRB publishes keyless JSON, BYN-native", "class": "coverage", "pub_date": "2026-12"},
+  {"claim": "CBR publishes keyless XML, RUB-native, cp1251", "class": "coverage", "pub_date": "2026-12"},
+  {"claim": "NBP publishes no BYN", "class": "coverage", "pub_date": "2026-12"},
+  {"claim": "Frankfurter is MIT, org-owned since 2018, self-hostable, last push 2026-12-11", "class": "longevity", "pub_date": "2026-12"},
+  {"claim": "open.er-api.com endpoint is documented keyless by its operator; terms unread", "class": "terms", "pub_date": "2026-12"},
+  {"claim": "All five probes return quote-per-1-base mid/reference rates", "class": "semantics", "pub_date": "2026-12"}
+]
