@@ -187,3 +187,31 @@ fun LockIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Teal, str
         )
     }
 }
+
+/** An arrow leaving a tray: the «Экспорт в JSON» row. */
+@Composable
+fun ExportIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Teal, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawLine(tint, Offset(size.width * 0.5f, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.16f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.32f, size.height * 0.34f), Offset(size.width * 0.5f, size.height * 0.15f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.68f, size.height * 0.34f), Offset(size.width * 0.5f, size.height * 0.15f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.16f, size.height * 0.74f), Offset(size.width * 0.16f, size.height * 0.85f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.84f, size.height * 0.74f), Offset(size.width * 0.84f, size.height * 0.85f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.16f, size.height * 0.85f), Offset(size.width * 0.84f, size.height * 0.85f), stroke, StrokeCap.Round)
+    }
+}
+
+/** An arrow dropping into a tray: the «Импорт из JSON» row. */
+@Composable
+fun ImportIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.Coral, strokeWidth: Dp = 1.8.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawLine(tint, Offset(size.width * 0.5f, size.height * 0.16f), Offset(size.width * 0.5f, size.height * 0.7f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.32f, size.height * 0.52f), Offset(size.width * 0.5f, size.height * 0.71f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.68f, size.height * 0.52f), Offset(size.width * 0.5f, size.height * 0.71f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.16f, size.height * 0.74f), Offset(size.width * 0.16f, size.height * 0.85f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.84f, size.height * 0.74f), Offset(size.width * 0.84f, size.height * 0.85f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.16f, size.height * 0.85f), Offset(size.width * 0.84f, size.height * 0.85f), stroke, StrokeCap.Round)
+    }
+}

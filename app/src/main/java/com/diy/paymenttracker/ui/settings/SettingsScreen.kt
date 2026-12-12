@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.diy.paymenttracker.domain.CurrencyCatalog
 import com.diy.paymenttracker.ui.components.ChevronRightIcon
 import com.diy.paymenttracker.ui.components.CurrencyIcon
+import com.diy.paymenttracker.ui.components.ExportIcon
+import com.diy.paymenttracker.ui.components.ImportIcon
 import com.diy.paymenttracker.ui.components.LedgerHeader
 import com.diy.paymenttracker.ui.components.LockIcon
 import com.diy.paymenttracker.ui.components.RatesIcon
@@ -49,14 +53,19 @@ import com.diy.paymenttracker.ui.theme.LedgerText
 
 /**
  * Настройки: the base currency the user chooses (REQ-25), the rate date the app holds with its
- * refresh action (REQ-28, REQ-32), and the local-data note. The export and import rows belong to
- * story 4 and are not drawn here.
+ * refresh action (REQ-28, REQ-32), and — story 4 — the two file rows of the mockup: «Экспорт в
+ * JSON» and «Импорт из JSON» with the confirmation the import needs (REQ-35…REQ-45).
  */
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     onBaseCurrencyChange: (String) -> Unit,
     onRefreshRates: () -> Unit,
+    backup: BackupUiState = BackupUiState(),
+    onExportClick: () -> Unit = {},
+    onImportClick: () -> Unit = {},
+    onImportConfirm: () -> Unit = {},
+    onImportCancel: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var currencyMenuOpen by remember { mutableStateOf(false) }
@@ -145,6 +154,49 @@ fun SettingsScreen(
                 }
                 SettingsCard {
                     SettingsRow(
+                        icon = { ExportIcon(modifier = Modifier.size(19.dp)) },
+                        tileBackground = LedgerColors.TealSoft,
+                        title = "Экспорт в JSON",
+                        subtitle = "все подписки и настройки одним файлом",
+                        description = "Экспорт в JSON",
+                        onClick = if (backup.isBusy) null else onExportClick,
+                        trailing = {
+                            ChevronRightIcon(
+                                modifier = Modifier.size(14.dp),
+                                tint = LedgerColors.InkDisabled,
+                            )
+                        },
+                    )
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = LedgerColors.Hairline,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    SettingsRow(
+                        icon = { ImportIcon(modifier = Modifier.size(19.dp)) },
+                        tileBackground = LedgerColors.CoralSoft,
+                        title = "Импорт из JSON",
+                        subtitle = "заменит текущие данные после подтверждения",
+                        description = "Импорт из JSON",
+                        onClick = if (backup.isBusy) null else onImportClick,
+                        trailing = {
+                            ChevronRightIcon(
+                                modifier = Modifier.size(14.dp),
+                                tint = LedgerColors.InkDisabled,
+                            )
+                        },
+                    )
+                }
+                backup.message?.let { message ->
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        style = LedgerText.Meta.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                        color = if (backup.isError) LedgerColors.Coral else LedgerColors.Teal,
+                    )
+                }
+                SettingsCard {
+                    SettingsRow(
                         icon = { LockIcon(modifier = Modifier.size(18.dp)) },
                         tileBackground = LedgerColors.TealSoft,
                         title = "Данные только на устройстве",
@@ -162,6 +214,30 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    // REQ-39: a valid file is held here, unconfirmed, and this is the only way to write it.
+    backup.pendingImport?.let { pending ->
+        AlertDialog(
+            onDismissRequest = onImportCancel,
+            containerColor = LedgerColors.Raised,
+            title = {
+                Text(text = "Импорт из JSON", style = LedgerText.Heading, color = LedgerColors.InkPrimary)
+            },
+            text = {
+                Text(text = pending.question, style = LedgerText.Body, color = LedgerColors.InkSecondary)
+            },
+            confirmButton = {
+                TextButton(onClick = onImportConfirm) {
+                    Text(text = "Импортировать", style = LedgerText.Heading, color = LedgerColors.Primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onImportCancel) {
+                    Text(text = "Отмена", style = LedgerText.Heading, color = LedgerColors.InkSecondary)
+                }
+            },
+        )
     }
 }
 

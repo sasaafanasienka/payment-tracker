@@ -1,6 +1,8 @@
 package com.diy.paymenttracker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +25,8 @@ import com.diy.paymenttracker.PaymentTrackerApplication
 import com.diy.paymenttracker.data.SubscriptionRepository
 import com.diy.paymenttracker.data.fx.FxRates
 import com.diy.paymenttracker.data.settings.SettingsRepository
+import com.diy.paymenttracker.data.transfer.BackupRepository
+import com.diy.paymenttracker.data.transfer.JsonFileStore
 import com.diy.paymenttracker.ui.calendar.CalendarScreen
 import com.diy.paymenttracker.ui.calendar.CalendarViewModel
 import com.diy.paymenttracker.ui.components.AppTab
@@ -31,6 +35,7 @@ import com.diy.paymenttracker.ui.form.NewSubscriptionScreen
 import com.diy.paymenttracker.ui.form.NewSubscriptionViewModel
 import com.diy.paymenttracker.ui.list.SubscriptionsScreen
 import com.diy.paymenttracker.ui.list.SubscriptionsViewModel
+import com.diy.paymenttracker.ui.settings.BackupViewModel
 import com.diy.paymenttracker.ui.settings.SettingsScreen
 import com.diy.paymenttracker.ui.settings.SettingsViewModel
 import java.time.LocalDate
@@ -46,6 +51,8 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val repository: SubscriptionRepository = application.container.subscriptionRepository
     val settings: SettingsRepository = application.container.settingsRepository
     val fxRates: FxRates = application.container.fxRates
+    val backup: BackupRepository = application.container.backupRepository
+    val files: JsonFileStore = application.container.jsonFileStore
 
     var tab by rememberSaveable { mutableStateOf(AppTab.CALENDAR) }
     var showForm by rememberSaveable { mutableStateOf(false) }
@@ -67,11 +74,25 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val settingsFactory = remember(settings, fxRates, repository) {
         viewModelFactory { initializer { SettingsViewModel(settings, fxRates, repository) } }
     }
+    val backupFactory = remember(backup, files) {
+        viewModelFactory { initializer { BackupViewModel(backup, files) } }
+    }
 
     val listViewModel: SubscriptionsViewModel = viewModel(factory = listFactory)
+    val backupViewModel: BackupViewModel = viewModel(factory = backupFactory)
     val subscriptions by listViewModel.subscriptions.collectAsStateWithLifecycle()
     val baseCurrency by settings.baseCurrency.collectAsStateWithLifecycle()
     val fxState by fxRates.state.collectAsStateWithLifecycle()
+    val backupState by backupViewModel.state.collectAsStateWithLifecycle()
+
+    // REQ-36: the system file picker is the only file surface — create mode for export, open mode
+    // for import. A dismissed picker returns null and therefore changes nothing.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let { backupViewModel.exportTo(it.toString()) } }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { backupViewModel.importFrom(it.toString()) } }
 
     if (showForm) {
         val formViewModel: NewSubscriptionViewModel =
@@ -129,6 +150,13 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
                         state = settingsState,
                         onBaseCurrencyChange = settingsViewModel::onBaseCurrencyChange,
                         onRefreshRates = settingsViewModel::onRefreshRates,
+                        backup = backupState,
+                        onExportClick = { exportLauncher.launch(backupViewModel.suggestedFileName()) },
+                        onImportClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        },
+                        onImportConfirm = backupViewModel::confirmImport,
+                        onImportCancel = backupViewModel::cancelImport,
                     )
                 }
             }

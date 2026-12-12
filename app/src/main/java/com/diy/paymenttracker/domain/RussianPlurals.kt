@@ -21,4 +21,8 @@ object RussianPlurals {
     /** "1 платёж", "4 платежа", "5 платежей". */
     fun payments(count: Int): String =
         "$count " + choice(count, "платёж", "платежа", "платежей")
+
+    /** "1 подписка", "4 подписки", "5 подписок" — the export and import reports (REQ-45). */
+    fun subscriptions(count: Int): String =
+        "$count " + choice(count, "подписка", "подписки", "подписок")
 }

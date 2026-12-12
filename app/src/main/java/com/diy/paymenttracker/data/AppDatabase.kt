@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import com.diy.paymenttracker.data.transfer.SubscriptionTransferDao
 import java.time.LocalDate
 
 @Database(entities = [SubscriptionEntity::class], version = 1, exportSchema = true)
@@ -13,6 +14,13 @@ import java.time.LocalDate
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun subscriptionDao(): SubscriptionDao
+
+    /**
+     * Story 4's import surface. It reads and rewrites the same `subscriptions` table with plain
+     * queries, so the schema is unchanged, the version stays 1, and `app/schemas/…/1.json` is
+     * untouched — no migration is needed for export or import.
+     */
+    abstract fun subscriptionTransferDao(): SubscriptionTransferDao
 
     companion object {
         const val DATABASE_NAME = "payment-tracker.db"

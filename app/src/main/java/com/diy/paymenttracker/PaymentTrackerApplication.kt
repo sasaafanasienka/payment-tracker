@@ -15,6 +15,11 @@ import com.diy.paymenttracker.data.fx.FxSnapshotCache
 import com.diy.paymenttracker.data.fx.SharedPreferencesFxSnapshotCache
 import com.diy.paymenttracker.data.settings.SettingsRepository
 import com.diy.paymenttracker.data.settings.SharedPreferencesSettingsRepository
+import com.diy.paymenttracker.data.transfer.AndroidJsonFileStore
+import com.diy.paymenttracker.data.transfer.BackupRepository
+import com.diy.paymenttracker.data.transfer.DefaultBackupRepository
+import com.diy.paymenttracker.data.transfer.JsonFileStore
+import com.diy.paymenttracker.data.transfer.RoomSubscriptionTransfer
 
 class PaymentTrackerApplication : Application() {
 
@@ -58,6 +63,17 @@ class AppContainer(context: Context) {
     )
 
     val fxRates: FxRates = FxRatesRepository(fxRateSource, fxCache)
+
+    /**
+     * Story 4: export and import. The file store is the SAF seam (a picked `content://` URI and
+     * nothing else), and the repository replaces the table in one Room transaction (REQ-41).
+     */
+    val backupRepository: BackupRepository = DefaultBackupRepository(
+        transfer = RoomSubscriptionTransfer(database, database.subscriptionTransferDao()),
+        settings = settingsRepository,
+    )
+
+    val jsonFileStore: JsonFileStore = AndroidJsonFileStore(context.contentResolver)
 
     companion object {
         /** Base currency and dated snapshots; small, local, and never in the Room schema. */
