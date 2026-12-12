@@ -1,0 +1,69 @@
+# The four agreed journeys for epic-subscription-tracker, in build order.
+# Table order is build order. `id` is permanent, never reused.
+# One kind of table: [[entry]] in an epic's tickets/ folder.
+# No status here: the plan carries `status`, never the leaf.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Users add subscriptions that survive a restart"
+description = "A user records a service, its amount and currency, an interval unit with a count, and a first payment date, and finds it in the list after restarting the app. The same pass creates the Gradle, Compose, and Room project skeleton."
+verify = "Install the app on an emulator, add a subscription, force-stop and reopen it: the row is still listed with its amount, currency, interval phrase, and first payment date."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-8"]
+context = ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
+after = []
+hitl = false
+risk = "medium"
+references = ["design — DESIGN.md, section Components", "design — _bmad-output/design/key-screens.html, screens Новая подписка and Подписки", "policy — AGENTS.md, section Conventions that differ from defaults"]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Users read their month on a payment calendar"
+description = "The user opens a calendar for any month, sees a marker on every day that is charged, and reads the month total and the payments of a selected day."
+verify = "With a monthly, an every-30-days, and an annual subscription, the annual payment is marked on its own day in October only, and October's total counts it once."
+covers = ["REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17", "REQ-18", "REQ-19", "REQ-20", "REQ-21", "REQ-22", "REQ-23", "REQ-24"]
+okrs = ["OKR-1"]
+invariants = ["INV-3"]
+context = ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
+after = [1]
+hitl = false
+risk = "high"
+references = ["design — DESIGN.md, section Components (Календарь, Hero-карточка месяца)", "design — _bmad-output/design/key-screens.html, screen Календарь", "policy — AGENTS.md, section Conventions that differ from defaults"]
+notes = ["High risk: check beyond the criteria — a monthly subscription dated the 31st shows the last day in February and April, and an every-30-days subscription visibly drifts off the monthly dates."]
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Users see every amount in one base currency"
+description = "The user sets a base currency, and each foreign amount shows a converted total beside its untouched original, computed from Frankfurter v2 rates cached with their date and reused offline."
+verify = "Set BYN, add a USD and a RUB subscription, open the calendar: converted totals appear, originals stay visible, and the same values still show with the network off after a restart."
+covers = ["REQ-25", "REQ-26", "REQ-27", "REQ-28", "REQ-29", "REQ-30", "REQ-31", "REQ-32", "REQ-33", "REQ-34"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-4", "INV-5", "INV-6", "INV-7"]
+context = ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html", "_bmad-output/research-free-fx-rate-api-no-key/research-free-fx-rate-api-no-key.md"]
+after = [2]
+hitl = false
+risk = "medium"
+references = ["research — _bmad-output/research-free-fx-rate-api-no-key/research-free-fx-rate-api-no-key.md, sections Recommendations and Dimension 2", "policy — AGENTS.md, sections Policy and Conventions that differ from defaults", "design — DESIGN.md, section Components (Строка платежа)", "design — _bmad-output/design/key-screens.html, screens Настройки and Календарь"]
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Users move their data with JSON export and import"
+description = "The user exports every subscription and setting to one JSON file and imports it back on any install, replacing current data only after confirming."
+verify = "Export on one install, clear the app's data, import the same file, confirm: every subscription returns with the same amount, currency, interval, and first payment date."
+covers = ["REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-39", "REQ-40", "REQ-41", "REQ-42", "REQ-43", "REQ-44", "REQ-45"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-3", "INV-8"]
+context = ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
+after = [3]
+hitl = false
+risk = "medium"
+references = ["design — _bmad-output/design/key-screens.html, screen Настройки", "policy — AGENTS.md, section Policy", "design — DESIGN.md, section Components"]
+refine = true
