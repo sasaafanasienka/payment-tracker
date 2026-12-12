@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diy.paymenttracker.domain.PaymentSchedule
 import com.diy.paymenttracker.domain.Subscription
 import com.diy.paymenttracker.ui.RussianDates
 import com.diy.paymenttracker.ui.components.LedgerHeader
@@ -41,6 +42,7 @@ import com.diy.paymenttracker.ui.components.RecurringIcon
 import com.diy.paymenttracker.ui.theme.LedgerColors
 import com.diy.paymenttracker.ui.theme.LedgerShapes
 import com.diy.paymenttracker.ui.theme.LedgerText
+import java.time.LocalDate
 
 /** The "Подписки" screen: the saved rows, or the empty state that offers the add action. */
 @Composable
@@ -48,6 +50,7 @@ fun SubscriptionsScreen(
     subscriptions: List<Subscription>,
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
+    today: LocalDate = LocalDate.now(),
 ) {
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
@@ -67,7 +70,11 @@ fun SubscriptionsScreen(
             if (subscriptions.isEmpty()) {
                 SubscriptionsEmptyState(onAddClick = onAddClick, modifier = Modifier.fillMaxSize())
             } else {
-                SubscriptionList(subscriptions = subscriptions, modifier = Modifier.fillMaxSize())
+                SubscriptionList(
+                    subscriptions = subscriptions,
+                    today = today,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
@@ -76,10 +83,11 @@ fun SubscriptionsScreen(
 @Composable
 private fun SubscriptionList(
     subscriptions: List<Subscription>,
+    today: LocalDate,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier.navigationBarsPadding(),
+        modifier = modifier,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
     ) {
         item {
@@ -98,7 +106,7 @@ private fun SubscriptionList(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 subscriptions.forEachIndexed { index, subscription ->
-                    SubscriptionRow(subscription = subscription, index = index)
+                    SubscriptionRow(subscription = subscription, index = index, today = today)
                     if (index != subscriptions.lastIndex) {
                         HorizontalDivider(thickness = 1.dp, color = LedgerColors.Hairline)
                     }
@@ -117,7 +125,7 @@ private val tilePalette = listOf(
 )
 
 @Composable
-private fun SubscriptionRow(subscription: Subscription, index: Int) {
+private fun SubscriptionRow(subscription: Subscription, index: Int, today: LocalDate) {
     val (tint, tileBackground) = tilePalette[index % tilePalette.size]
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp),
@@ -146,6 +154,15 @@ private fun SubscriptionRow(subscription: Subscription, index: Int) {
                 text = "${subscription.intervalPhrase} · ${RussianDates.short(subscription.firstPaymentDate)}",
                 style = LedgerText.Meta,
                 color = LedgerColors.InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            // REQ-23: the next due date, stepped from the interval rather than the first date.
+            Text(
+                text = "следующий платёж ${RussianDates.short(PaymentSchedule.nextDueOnOrAfter(subscription, today))}",
+                style = LedgerText.Meta,
+                color = LedgerColors.Primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

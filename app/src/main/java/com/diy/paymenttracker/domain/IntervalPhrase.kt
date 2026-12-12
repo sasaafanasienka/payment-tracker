@@ -17,20 +17,9 @@ object IntervalPhrase {
 
     /** Plural noun for the unit, agreeing with [count] ("2 дня", "5 дней", "21 день"). */
     fun unitNoun(unit: IntervalUnit, count: Int): String = when (unit) {
-        IntervalUnit.DAY -> plural(count, "день", "дня", "дней")
-        IntervalUnit.WEEK -> plural(count, "неделя", "недели", "недель")
-        IntervalUnit.MONTH -> plural(count, "месяц", "месяца", "месяцев")
-        IntervalUnit.YEAR -> plural(count, "год", "года", "лет")
-    }
-
-    private fun plural(count: Int, one: String, few: String, many: String): String {
-        val mod100 = count % 100
-        val mod10 = count % 10
-        return when {
-            mod100 in 11..14 -> many
-            mod10 == 1 -> one
-            mod10 in 2..4 -> few
-            else -> many
-        }
+        IntervalUnit.DAY -> RussianPlurals.choice(count, "день", "дня", "дней")
+        IntervalUnit.WEEK -> RussianPlurals.choice(count, "неделя", "недели", "недель")
+        IntervalUnit.MONTH -> RussianPlurals.choice(count, "месяц", "месяца", "месяцев")
+        IntervalUnit.YEAR -> RussianPlurals.choice(count, "год", "года", "лет")
     }
 }

@@ -75,4 +75,55 @@ class SubscriptionsScreenTest {
         compose.onNodeWithText("Добавить подписку").performClick()
         assertEquals(1, addClicks)
     }
+
+    @Test
+    fun `a row shows the next due date computed from the interval (REQ-23)`() {
+        compose.setContent {
+            LedgerTheme {
+                SubscriptionsScreen(
+                    subscriptions = listOf(monthlyNetflix()),
+                    onAddClick = {},
+                    today = LocalDate.of(2026, 12, 12),
+                )
+            }
+        }
+
+        compose.onNodeWithText(
+            "следующий платёж ${RussianDates.short(LocalDate.of(2026, 12, 15))}",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the next due date of a subscription anchored on the 31st clamps to the short month (REQ-18, REQ-23)`() {
+        val anchoredOnThe31st = Subscription(
+            name = "Хостинг",
+            amountMinor = 612L,
+            currency = "EUR",
+            intervalUnit = IntervalUnit.MONTH,
+            intervalCount = 1,
+            firstPaymentDate = LocalDate.of(2026, 1, 31),
+        )
+        compose.setContent {
+            LedgerTheme {
+                SubscriptionsScreen(
+                    subscriptions = listOf(anchoredOnThe31st),
+                    onAddClick = {},
+                    today = LocalDate.of(2026, 2, 1),
+                )
+            }
+        }
+
+        compose.onNodeWithText(
+            "следующий платёж ${RussianDates.short(LocalDate.of(2026, 2, 28))}",
+        ).assertIsDisplayed()
+    }
+
+    private fun monthlyNetflix() = Subscription(
+        name = "Netflix",
+        amountMinor = 1399L,
+        currency = "USD",
+        intervalUnit = IntervalUnit.MONTH,
+        intervalCount = 1,
+        firstPaymentDate = LocalDate.of(2026, 10, 15),
+    )
 }

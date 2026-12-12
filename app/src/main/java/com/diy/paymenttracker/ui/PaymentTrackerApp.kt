@@ -1,6 +1,10 @@
 package com.diy.paymenttracker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,24 +21,33 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.diy.paymenttracker.PaymentTrackerApplication
 import com.diy.paymenttracker.data.SubscriptionRepository
+import com.diy.paymenttracker.ui.calendar.CalendarScreen
+import com.diy.paymenttracker.ui.calendar.CalendarViewModel
+import com.diy.paymenttracker.ui.components.AppTab
+import com.diy.paymenttracker.ui.components.LedgerBottomNav
 import com.diy.paymenttracker.ui.form.NewSubscriptionScreen
 import com.diy.paymenttracker.ui.form.NewSubscriptionViewModel
 import com.diy.paymenttracker.ui.list.SubscriptionsScreen
 import com.diy.paymenttracker.ui.list.SubscriptionsViewModel
+import java.time.LocalDate
 
 /**
- * Two destinations and nothing else: the list, and the add form. A story that only ships one
- * destination does not invent a bottom navigation for the tabs later stories will add.
+ * Two destinations — the payment calendar and the subscription list — plus the add form. The
+ * calendar is home, as the approved mockup sets it; the mockup's other two tabs stay out until
+ * the stories that own them exist.
  */
 @Composable
 fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val application = LocalContext.current.applicationContext as PaymentTrackerApplication
     val repository: SubscriptionRepository = application.container.subscriptionRepository
 
+    var tab by rememberSaveable { mutableStateOf(AppTab.CALENDAR) }
     var showForm by rememberSaveable { mutableStateOf(false) }
     var formSession by rememberSaveable { mutableIntStateOf(0) }
+    val today = remember { LocalDate.now() }
 
     BackHandler(enabled = showForm) { showForm = false }
+    BackHandler(enabled = !showForm && tab != AppTab.CALENDAR) { tab = AppTab.CALENDAR }
 
     val listFactory = remember(repository) {
         viewModelFactory { initializer { SubscriptionsViewModel(repository) } }
@@ -42,20 +55,14 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     val formFactory = remember(repository) {
         viewModelFactory { initializer { NewSubscriptionViewModel(repository) } }
     }
+    val calendarFactory = remember(repository) {
+        viewModelFactory { initializer { CalendarViewModel(repository) } }
+    }
 
     val listViewModel: SubscriptionsViewModel = viewModel(factory = listFactory)
     val subscriptions by listViewModel.subscriptions.collectAsStateWithLifecycle()
 
-    if (!showForm) {
-        SubscriptionsScreen(
-            subscriptions = subscriptions,
-            onAddClick = {
-                formSession += 1
-                showForm = true
-            },
-            modifier = modifier,
-        )
-    } else {
+    if (showForm) {
         val formViewModel: NewSubscriptionViewModel =
             viewModel(key = "new-subscription-$formSession", factory = formFactory)
         val formState by formViewModel.state.collectAsStateWithLifecycle()
@@ -79,5 +86,33 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             onBack = { showForm = false },
             modifier = modifier,
         )
+    } else {
+        val calendarViewModel: CalendarViewModel = viewModel(factory = calendarFactory)
+        val calendarState by calendarViewModel.state.collectAsStateWithLifecycle()
+
+        val openForm = {
+            formSession += 1
+            showForm = true
+        }
+
+        Column(modifier = modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    AppTab.CALENDAR -> CalendarScreen(
+                        state = calendarState,
+                        onPreviousMonth = calendarViewModel::onPreviousMonth,
+                        onNextMonth = calendarViewModel::onNextMonth,
+                        onSelectDate = calendarViewModel::onSelectDate,
+                        onAddClick = openForm,
+                    )
+                    AppTab.SUBSCRIPTIONS -> SubscriptionsScreen(
+                        subscriptions = subscriptions,
+                        onAddClick = openForm,
+                        today = today,
+                    )
+                }
+            }
+            LedgerBottomNav(selected = tab, onSelect = { tab = it })
+        }
     }
 }

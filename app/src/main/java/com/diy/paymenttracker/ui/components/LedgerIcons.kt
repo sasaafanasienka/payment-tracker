@@ -29,6 +29,15 @@ fun ChevronLeftIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.On
 }
 
 @Composable
+fun ChevronRightIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.OnPrimary, strokeWidth: Dp = 2.dp) {
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        drawLine(tint, Offset(size.width * 0.38f, size.height * 0.18f), Offset(size.width * 0.66f, size.height * 0.5f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(size.width * 0.66f, size.height * 0.5f), Offset(size.width * 0.38f, size.height * 0.82f), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
 fun ChevronDownIcon(modifier: Modifier = Modifier, tint: Color = LedgerColors.InkDisabled, strokeWidth: Dp = 2.dp) {
     Canvas(modifier) {
         val stroke = strokeWidth.toPx()
