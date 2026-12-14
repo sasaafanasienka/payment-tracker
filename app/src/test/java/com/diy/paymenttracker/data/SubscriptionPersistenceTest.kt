@@ -122,8 +122,11 @@ class SubscriptionPersistenceTest {
         val refusingDao = object : SubscriptionDao {
             override fun observeAll(): Flow<List<SubscriptionEntity>> = flowOf(emptyList())
             override suspend fun getAll(): List<SubscriptionEntity> = emptyList()
+            override suspend fun find(id: Long): SubscriptionEntity? = null
             override suspend fun count(): Int = 0
             override suspend fun insert(subscription: SubscriptionEntity): Long =
+                throw SQLiteException("disk I/O error")
+            override suspend fun update(subscription: SubscriptionEntity): Int =
                 throw SQLiteException("disk I/O error")
         }
 

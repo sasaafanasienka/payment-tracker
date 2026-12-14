@@ -250,6 +250,10 @@ class CalendarViewModelTest {
 
         override fun observeSubscriptions(): Flow<List<Subscription>> = flowOf(subscriptions)
 
+        override suspend fun find(id: Long): Subscription? = subscriptions.firstOrNull { it.id == id }
+
         override suspend fun add(subscription: Subscription): Result<Long> = Result.success(1L)
+
+        override suspend fun update(subscription: Subscription): Result<Unit> = Result.success(Unit)
     }
 }
