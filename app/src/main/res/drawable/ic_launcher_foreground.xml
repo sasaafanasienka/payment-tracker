@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ledger launcher foreground: a dollar sign drawn with round strokes, kept inside the
+     72dp safe zone of the 108dp adaptive canvas so no launcher mask clips it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24L54,84"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="8" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M66,41C66,33 61,29 54,29C47,29 42,33 42,40.5C42,47.5 48,49.5 54,51C60,52.5 66,55 66,63.5C66,71 61,75 54,75C47,75 42,71 42,63"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8" />
+</vector>
