@@ -10,6 +10,10 @@ import java.time.LocalDate
 /**
  * The editable form state, kept free of Android so every validation rule is unit-testable.
  * [canSave] is the single source of truth for REQ-05, REQ-06 and REQ-07.
+ *
+ * The same draft serves both modes: [subscriptionId] is null while adding, and carries the stored
+ * row's id while editing, so [toSubscription] answers one record shape for `@Insert` and `@Update`
+ * alike (REQ-01, REQ-03).
  */
 data class SubscriptionDraft(
     val name: String = "",
@@ -18,6 +22,7 @@ data class SubscriptionDraft(
     val intervalUnit: IntervalUnit = IntervalUnit.MONTH,
     val intervalCountText: String = "1",
     val firstPaymentDate: LocalDate = LocalDate.now(),
+    val subscriptionId: Long? = null,
 ) {
 
     /** A whole number of one or more, or null when the text is anything else. */
@@ -54,6 +59,7 @@ data class SubscriptionDraft(
     fun toSubscription(): Subscription? {
         if (!canSave) return null
         return Subscription(
+            id = subscriptionId ?: 0L,
             name = name.trim(),
             amountMinor = requireNotNull(amountMinor),
             currency = currency,
@@ -65,6 +71,21 @@ data class SubscriptionDraft(
 
     companion object {
         private val COUNT_TEXT = Regex("""^\d+$""")
+
+        /**
+         * The same six fields read back from a stored row, so the form opens pre-filled (REQ-01)
+         * without a second draft type or a second validation path. The amount goes through the
+         * app's own money format: 1399 USD -> "13,99", which parses back to 1399 (INV-1).
+         */
+        fun from(subscription: Subscription): SubscriptionDraft = SubscriptionDraft(
+            name = subscription.name,
+            amountText = Money.formatAmount(subscription.amountMinor, subscription.currency),
+            currency = subscription.currency,
+            intervalUnit = subscription.intervalUnit,
+            intervalCountText = subscription.intervalCount.toString(),
+            firstPaymentDate = subscription.firstPaymentDate,
+            subscriptionId = subscription.id,
+        )
     }
 }
 
@@ -73,7 +94,11 @@ data class NewSubscriptionUiState(
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
     val isSaved: Boolean = false,
+    /** True while the form holds a stored row, so the screen says "edit" instead of "new". */
+    val isEditing: Boolean = false,
+    /** True while the stored row is being read; saving waits for it. */
+    val isLoading: Boolean = false,
 ) {
     val canSave: Boolean
-        get() = draft.canSave && !isSaving
+        get() = draft.canSave && !isSaving && !isLoading
 }

@@ -9,8 +9,17 @@ interface SubscriptionRepository {
 
     fun observeSubscriptions(): Flow<List<Subscription>>
 
+    /** One stored row, or null when it is no longer there (the edit form's pre-fill). */
+    suspend fun find(id: Long): Subscription?
+
     /** Returns the new row id, or a failure when the database refused the write (REQ-12). */
     suspend fun add(subscription: Subscription): Result<Long>
+
+    /**
+     * Rewrites the row with [Subscription.id] in place and returns a failure when the database
+     * refused the write or the row is gone, so the form can stay open with an error (REQ-11).
+     */
+    suspend fun update(subscription: Subscription): Result<Unit>
 }
 
 class RoomSubscriptionRepository(
@@ -20,9 +29,25 @@ class RoomSubscriptionRepository(
     override fun observeSubscriptions(): Flow<List<Subscription>> =
         dao.observeAll().map { rows -> rows.map(SubscriptionEntity::toDomain) }
 
+    override suspend fun find(id: Long): Subscription? = dao.find(id)?.toDomain()
+
     override suspend fun add(subscription: Subscription): Result<Long> =
         try {
             Result.success(dao.insert(subscription.toEntity()))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    override suspend fun update(subscription: Subscription): Result<Unit> =
+        try {
+            val changed = dao.update(subscription.toEntity())
+            if (changed == 0) {
+                Result.failure(NoSuchElementException("no subscription with id ${subscription.id}"))
+            } else {
+                Result.success(Unit)
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {

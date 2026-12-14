@@ -140,10 +140,18 @@ class NewSubscriptionViewModelTest {
 
         override fun observeSubscriptions(): Flow<List<Subscription>> = flowOf(emptyList())
 
+        override suspend fun find(id: Long): Subscription? = null
+
         override suspend fun add(subscription: Subscription): Result<Long> {
             attempts += 1
             saved += subscription
             return Result.success(1L)
+        }
+
+        override suspend fun update(subscription: Subscription): Result<Unit> {
+            attempts += 1
+            saved += subscription
+            return Result.success(Unit)
         }
     }
 
@@ -152,7 +160,14 @@ class NewSubscriptionViewModelTest {
 
         override fun observeSubscriptions(): Flow<List<Subscription>> = flowOf(emptyList())
 
+        override suspend fun find(id: Long): Subscription? = null
+
         override suspend fun add(subscription: Subscription): Result<Long> {
+            attempts += 1
+            return Result.failure(IllegalStateException("database refused the write"))
+        }
+
+        override suspend fun update(subscription: Subscription): Result<Unit> {
             attempts += 1
             return Result.failure(IllegalStateException("database refused the write"))
         }

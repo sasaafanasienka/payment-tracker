@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +60,13 @@ import com.diy.paymenttracker.ui.theme.LedgerColors
 import com.diy.paymenttracker.ui.theme.LedgerShapes
 import com.diy.paymenttracker.ui.theme.LedgerText
 
-/** The "Новая подписка" screen: every field the story asks for, plus the live interval phrase. */
+/**
+ * The subscription form: every field the story asks for, plus the live interval phrase.
+ *
+ * Adding and editing share this one screen and one layout — only the header title and the save
+ * label change with [NewSubscriptionUiState.isEditing], so an edit looks like the form the user
+ * already knows rather than a second surface (REQ-01, REQ-02).
+ */
 @Composable
 fun NewSubscriptionScreen(
     state: NewSubscriptionUiState,
@@ -75,9 +83,13 @@ fun NewSubscriptionScreen(
     val context = LocalContext.current
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
-            title = "Новая подписка",
+            title = if (state.isEditing) "Изменить подписку" else "Новая подписка",
             leading = {
-                LedgerIconButton(onClick = onBack) {
+                // The mockup labels this icon "Назад"; the label also lets a test leave the form.
+                LedgerIconButton(
+                    onClick = onBack,
+                    modifier = Modifier.semantics { contentDescription = "Назад" },
+                ) {
                     ChevronLeftIcon(modifier = Modifier.size(18.dp))
                 }
             },
@@ -144,7 +156,7 @@ fun NewSubscriptionScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             ) {
                 LedgerPrimaryButton(
-                    text = "Сохранить подписку",
+                    text = if (state.isEditing) "Сохранить изменения" else "Сохранить подписку",
                     onClick = onSave,
                     enabled = state.canSave,
                 )

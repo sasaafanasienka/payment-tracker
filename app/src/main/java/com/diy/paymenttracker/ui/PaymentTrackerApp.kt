@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,6 +28,7 @@ import com.diy.paymenttracker.data.fx.FxRates
 import com.diy.paymenttracker.data.settings.SettingsRepository
 import com.diy.paymenttracker.data.transfer.BackupRepository
 import com.diy.paymenttracker.data.transfer.JsonFileStore
+import com.diy.paymenttracker.domain.Subscription
 import com.diy.paymenttracker.ui.calendar.CalendarScreen
 import com.diy.paymenttracker.ui.calendar.CalendarViewModel
 import com.diy.paymenttracker.ui.components.AppTab
@@ -42,8 +44,9 @@ import java.time.LocalDate
 
 /**
  * Three destinations — the payment calendar, the subscription list and Настройки, where the base
- * currency lives — plus the add form. The calendar is home, as the approved mockup sets it; the
- * mockup's Отчёты tab stays out because the epic does not need it.
+ * currency lives — plus the subscription form, which adds a new record or edits a saved one. The
+ * calendar is home, as the approved mockup sets it; the mockup's Отчёты tab stays out because the
+ * epic does not need it.
  */
 @Composable
 fun PaymentTrackerApp(modifier: Modifier = Modifier) {
@@ -57,6 +60,9 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(AppTab.CALENDAR) }
     var showForm by rememberSaveable { mutableStateOf(false) }
     var formSession by rememberSaveable { mutableIntStateOf(0) }
+    // The row the form edits, or NO_SUBSCRIPTION while adding. Saved like showForm, so the form
+    // survives a configuration change already pointing at the same record.
+    var editingId by rememberSaveable { mutableLongStateOf(NO_SUBSCRIPTION) }
     val today = remember { LocalDate.now() }
 
     BackHandler(enabled = showForm) { showForm = false }
@@ -64,9 +70,6 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
 
     val listFactory = remember(repository) {
         viewModelFactory { initializer { SubscriptionsViewModel(repository) } }
-    }
-    val formFactory = remember(repository) {
-        viewModelFactory { initializer { NewSubscriptionViewModel(repository) } }
     }
     val calendarFactory = remember(repository, settings, fxRates) {
         viewModelFactory { initializer { CalendarViewModel(repository, settings = settings, fx = fxRates) } }
@@ -95,8 +98,14 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     ) { uri -> uri?.let { backupViewModel.importFrom(it.toString()) } }
 
     if (showForm) {
+        // REQ-01, REQ-03: the one form serves both modes; a stored id switches it to editing.
+        // Each open gets its own view model, so a second open never inherits the previous draft.
+        val editing = editingId.takeIf { it != NO_SUBSCRIPTION }
+        val formFactory = remember(repository, editing) {
+            viewModelFactory { initializer { NewSubscriptionViewModel(repository, editing) } }
+        }
         val formViewModel: NewSubscriptionViewModel =
-            viewModel(key = "new-subscription-$formSession", factory = formFactory)
+            viewModel(key = "subscription-form-$formSession", factory = formFactory)
         val formState by formViewModel.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(formState.isSaved) {
@@ -115,6 +124,7 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             onCountChange = formViewModel::onCountChange,
             onDateChange = formViewModel::onDateChange,
             onSave = formViewModel::save,
+            // REQ-10: leaving writes nothing — the draft is the only thing that changed.
             onBack = { showForm = false },
             modifier = modifier,
         )
@@ -125,6 +135,14 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
         val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
         val openForm = {
+            editingId = NO_SUBSCRIPTION
+            formSession += 1
+            showForm = true
+        }
+
+        // REQ-01: opening a saved row is the edit entry point; the form is the same one.
+        val openEditor: (Subscription) -> Unit = { subscription ->
+            editingId = subscription.id
             formSession += 1
             showForm = true
         }
@@ -145,6 +163,7 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
                         today = today,
                         baseCurrency = baseCurrency,
                         rates = fxState.snapshot?.takeIf { fxState.base == baseCurrency },
+                        onSubscriptionClick = openEditor,
                     )
                     AppTab.SETTINGS -> SettingsScreen(
                         state = settingsState,
@@ -164,3 +183,6 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** The form is adding, not editing: Room's generated ids start at 1, so 0 names no row. */
+private const val NO_SUBSCRIPTION = 0L

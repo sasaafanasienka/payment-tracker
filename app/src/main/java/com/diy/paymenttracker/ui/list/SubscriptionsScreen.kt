@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,12 +57,18 @@ fun SubscriptionsScreen(
     today: LocalDate = LocalDate.now(),
     baseCurrency: String? = null,
     rates: FxSnapshot? = null,
+    /** REQ-01: a tap on a row opens that subscription's form. The row's looks stay unchanged. */
+    onSubscriptionClick: (Subscription) -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
             title = "Подписки",
             action = {
-                LedgerIconButton(onClick = onAddClick) {
+                // The icon stands for the empty state's "Добавить подписку" button.
+                LedgerIconButton(
+                    onClick = onAddClick,
+                    modifier = Modifier.semantics { contentDescription = "Добавить подписку" },
+                ) {
                     PlusIcon(modifier = Modifier.size(18.dp))
                 }
             },
@@ -79,6 +87,7 @@ fun SubscriptionsScreen(
                     today = today,
                     baseCurrency = baseCurrency,
                     rates = rates,
+                    onSubscriptionClick = onSubscriptionClick,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -92,6 +101,7 @@ private fun SubscriptionList(
     today: LocalDate,
     baseCurrency: String?,
     rates: FxSnapshot?,
+    onSubscriptionClick: (Subscription) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -120,6 +130,7 @@ private fun SubscriptionList(
                         today = today,
                         baseCurrency = baseCurrency,
                         rates = rates,
+                        onClick = onSubscriptionClick,
                     )
                     if (index != subscriptions.lastIndex) {
                         HorizontalDivider(thickness = 1.dp, color = LedgerColors.Hairline)
@@ -145,6 +156,7 @@ private fun SubscriptionRow(
     today: LocalDate,
     baseCurrency: String?,
     rates: FxSnapshot?,
+    onClick: (Subscription) -> Unit,
 ) {
     val money = DisplayedMoney.line(
         amountMinor = subscription.amountMinor,
@@ -154,7 +166,11 @@ private fun SubscriptionRow(
     )
     val (tint, tileBackground) = tilePalette[index % tilePalette.size]
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = { onClick(subscription) })
+            .heightIn(min = 64.dp)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
