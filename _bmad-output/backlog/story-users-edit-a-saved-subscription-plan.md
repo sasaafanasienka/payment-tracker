@@ -3,7 +3,7 @@ title: 'Users edit a saved subscription'
 type: feature
 ticket: story-users-edit-a-saved-subscription
 created: '2026-12-14'
-status: in-review
+status: done
 baseline_revision: 'faf52502afc186dd715a10e9e16306bca2f80fd7'
 route: full
 route_source: auto
