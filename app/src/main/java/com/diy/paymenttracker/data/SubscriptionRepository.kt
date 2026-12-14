@@ -20,6 +20,13 @@ interface SubscriptionRepository {
      * refused the write or the row is gone, so the form can stay open with an error (REQ-11).
      */
     suspend fun update(subscription: Subscription): Result<Unit>
+
+    /**
+     * Removes the row with [id] and returns a failure when the database refused the write or the
+     * row is already gone, so the form can stay open with an error and the record stays stored
+     * (REQ-10).
+     */
+    suspend fun delete(id: Long): Result<Unit>
 }
 
 class RoomSubscriptionRepository(
@@ -45,6 +52,20 @@ class RoomSubscriptionRepository(
             val changed = dao.update(subscription.toEntity())
             if (changed == 0) {
                 Result.failure(NoSuchElementException("no subscription with id ${subscription.id}"))
+            } else {
+                Result.success(Unit)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    override suspend fun delete(id: Long): Result<Unit> =
+        try {
+            val removed = dao.delete(id)
+            if (removed == 0) {
+                Result.failure(NoSuchElementException("no subscription with id $id"))
             } else {
                 Result.success(Unit)
             }

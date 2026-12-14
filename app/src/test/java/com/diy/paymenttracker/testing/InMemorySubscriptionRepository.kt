@@ -8,11 +8,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * A repository with the same contract as the Room one — an observable row list, a one-shot read,
- * an insert that assigns an id, and an in-place update that fails on a missing row — without a
- * database. It lets the edit story's tests drive the real ViewModel and the real Compose tree while
+ * an insert that assigns an id, an in-place update, and an id-based delete — without a database. It
+ * lets the edit and delete stories' tests drive the real ViewModel and the real Compose tree while
  * the persistence tests keep proving the Room side.
  *
- * [failUpdates] makes the update path refuse the write, which is how REQ-11 is exercised.
+ * [failUpdates] and [failDeletes] make those paths refuse the write, which is how REQ-11 of the
+ * editing story and REQ-10 of the delete story are exercised.
  */
 class InMemorySubscriptionRepository(
     initial: List<Subscription> = emptyList(),
@@ -25,9 +26,14 @@ class InMemorySubscriptionRepository(
         private set
     var updateCalls: Int = 0
         private set
+    var deleteCalls: Int = 0
+        private set
 
     /** Set to true to simulate a database that refuses every edit. */
     var failUpdates: Boolean = false
+
+    /** Set to true to simulate a database that refuses every delete. */
+    var failDeletes: Boolean = false
 
     /** The stored rows as they are right now. */
     val stored: List<Subscription>
@@ -55,6 +61,19 @@ class InMemorySubscriptionRepository(
             return Result.failure(NoSuchElementException("no subscription with id ${subscription.id}"))
         }
         rows.value = rows.value.toMutableList().also { it[index] = subscription }
+        return Result.success(Unit)
+    }
+
+    override suspend fun delete(id: Long): Result<Unit> {
+        deleteCalls += 1
+        if (failDeletes) {
+            return Result.failure(IllegalStateException("database refused the write"))
+        }
+        val index = rows.value.indexOfFirst { it.id == id }
+        if (index < 0) {
+            return Result.failure(NoSuchElementException("no subscription with id $id"))
+        }
+        rows.value = rows.value.toMutableList().also { it.removeAt(index) }
         return Result.success(Unit)
     }
 }

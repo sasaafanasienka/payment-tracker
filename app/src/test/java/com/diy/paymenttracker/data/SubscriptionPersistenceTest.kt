@@ -128,6 +128,8 @@ class SubscriptionPersistenceTest {
                 throw SQLiteException("disk I/O error")
             override suspend fun update(subscription: SubscriptionEntity): Int =
                 throw SQLiteException("disk I/O error")
+            override suspend fun delete(id: Long): Int =
+                throw SQLiteException("disk I/O error")
         }
 
         val result = RoomSubscriptionRepository(refusingDao).add(netflix())

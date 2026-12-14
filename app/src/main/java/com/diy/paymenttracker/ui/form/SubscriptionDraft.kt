@@ -98,6 +98,17 @@ data class NewSubscriptionUiState(
     val isEditing: Boolean = false,
     /** True while the stored row is being read; saving waits for it. */
     val isLoading: Boolean = false,
+    /**
+     * The stored row's name, captured when the form opened it. The delete confirmation names this
+     * record, so an unsaved rename in the field never renames the row the dialog is about (REQ-02).
+     */
+    val storedName: String? = null,
+    /** True while the delete confirmation is on screen (REQ-02). */
+    val isDeleteDialogVisible: Boolean = false,
+    /** True while the delete is being written; the confirmation is already closed. */
+    val isDeleting: Boolean = false,
+    /** True once the record is gone, so the app returns to the list (REQ-05). */
+    val isDeleted: Boolean = false,
 ) {
     val canSave: Boolean
         get() = draft.canSave && !isSaving && !isLoading

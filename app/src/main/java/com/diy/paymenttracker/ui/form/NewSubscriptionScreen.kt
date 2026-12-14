@@ -3,6 +3,7 @@ package com.diy.paymenttracker.ui.form
 import android.app.DatePickerDialog
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -79,6 +84,9 @@ fun NewSubscriptionScreen(
     onSave: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onDeleteRequested: () -> Unit = {},
+    onDeleteDismissed: () -> Unit = {},
+    onDeleteConfirm: () -> Unit = {},
 ) {
     val context = LocalContext.current
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
@@ -168,9 +176,82 @@ fun NewSubscriptionScreen(
                     color = LedgerColors.InkSecondary,
                     textAlign = TextAlign.Center,
                 )
+                // REQ-01: only a stored row can be deleted, so the add form keeps its layout.
+                if (state.isEditing) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    DeleteAction(enabled = !state.isDeleting, onClick = onDeleteRequested)
+                }
             }
         }
     }
+
+    // REQ-02, REQ-03: the confirmation names the stored service; dismissing it writes nothing.
+    if (state.isDeleteDialogVisible) {
+        DeleteConfirmationDialog(
+            name = state.storedName ?: state.draft.name,
+            onConfirm = onDeleteConfirm,
+            onDismiss = onDeleteDismissed,
+        )
+    }
+}
+
+/**
+ * The form's one destructive action: a full-width text action under the save button, so it is
+ * visible on a saved subscription without competing with the form's indigo primary button.
+ */
+@Composable
+private fun DeleteAction(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(LedgerShapes.Full)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "Удалить подписку",
+            style = LedgerText.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            color = LedgerColors.Coral,
+        )
+    }
+}
+
+/**
+ * The destructive confirmation, styled like the import dialog: raised surface, the record's name in
+ * the body, the coral accent the app already gives to what goes away, and a quiet cancel.
+ */
+@Composable
+private fun DeleteConfirmationDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerColors.Raised,
+        title = {
+            Text(text = "Удалить подписку?", style = LedgerText.Heading, color = LedgerColors.InkPrimary)
+        },
+        text = {
+            Text(
+                text = "«$name» исчезнет из списка, календаря и сумм месяца. Отменить это не получится.",
+                style = LedgerText.Body,
+                color = LedgerColors.InkSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = "Удалить", style = LedgerText.Heading, color = LedgerColors.Coral)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Отмена", style = LedgerText.Heading, color = LedgerColors.InkSecondary)
+            }
+        },
+    )
 }
 
 @Composable
