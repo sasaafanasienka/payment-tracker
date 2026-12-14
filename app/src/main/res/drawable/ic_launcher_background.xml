@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ledger launcher background: the brand indigo, with the same light-blue circle the month
+     hero card uses. Solid fill only, so it renders identically on every API level. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#3628B6"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#4FB4FF"
+        android:pathData="M76,32m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0" />
+</vector>
