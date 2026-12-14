@@ -1,5 +1,5 @@
 <!-- bmad:context -->
-<!-- Verified 2026-12-12 against d9c8d51. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+<!-- Verified 2026-12-14 against 656802c. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
 ## payment-tracker
 
@@ -20,7 +20,10 @@ Android-приложение для учёта подписок: пользов�
 
 ## Running and verifying
 
-- Сборки и тестов пока нет — репозиторий пуст. Ожидаемый стек: Gradle KTS, Kotlin, Compose, Room; реальные команды сборки, тестов и линта вписать при появлении первого модуля.
+- `.\gradlew.bat testDebugUnitTest` — 220 юнит-тестов; гонять перед каждым PR.
+- `.\gradlew.bat assembleDebug` — debug APK. `assembleRelease` подписывается только при наличии `keystore.properties` (в git не лежит), иначе APK выходит неподписанным.
+- Релиз = тег `vX.Y.Z`: GitHub Actions (`.github/workflows/release.yml`) гоняет тесты, собирает и подписывает APK, публикует его в GitHub Release для Obtainium. `versionCode` вычисляется из тега, руками не правится.
+- Подпись постоянная: смена ключа ломает обновления у всех, у кого приложение уже стоит.
 
 ## Conventions that differ from defaults
 
