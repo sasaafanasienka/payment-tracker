@@ -3,7 +3,7 @@ title: 'Users delete a subscription they no longer pay for'
 type: feature
 ticket: story-users-delete-a-saved-subscription
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '20c4856bb7a93f8d63f72b595c308ea1e36c9354'
 route: full
 route_source: auto
