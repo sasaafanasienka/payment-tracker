@@ -13,10 +13,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * One form, two jobs. With [editingId] null it adds a subscription; with an id it opens that stored
- * row pre-filled and rewrites it in place (REQ-01, REQ-03). The validation, the save failure
- * handling and the screen are the same in both modes, so an edit can never take a looser path than
- * an add.
+ * One form, three jobs. With [editingId] null it adds a subscription; with an id it opens that
+ * stored row pre-filled and rewrites it in place, or removes it after a confirmation (REQ-01,
+ * REQ-03, REQ-04). The validation, the save failure handling and the screen are the same in both
+ * modes, so an edit can never take a looser path than an add.
  */
 class NewSubscriptionViewModel(
     private val repository: SubscriptionRepository,
@@ -90,11 +90,55 @@ class NewSubscriptionViewModel(
                     // disabled, and say why.
                     current.copy(isLoading = false, errorMessage = OPEN_ERROR)
                 } else {
-                    current.copy(isLoading = false, draft = SubscriptionDraft.from(stored))
+                    // REQ-02: the stored name is what the delete confirmation names, not an
+                    // unsaved edit of the field.
+                    current.copy(
+                        isLoading = false,
+                        draft = SubscriptionDraft.from(stored),
+                        storedName = stored.name,
+                    )
                 }
             }
         }
     }
+
+    /**
+     * REQ-01, REQ-02: only a form holding a stored row can delete, and asking is all this does —
+     * nothing is written until [confirmDelete].
+     */
+    fun onDeleteRequested() {
+        val current = _state.value
+        if (current.draft.subscriptionId == null || current.isDeleting) return
+        _state.update { it.copy(isDeleteDialogVisible = true, errorMessage = null) }
+    }
+
+    /** REQ-03: declining writes nothing and leaves the form exactly as it was. */
+    fun onDeleteDismissed() = _state.update { it.copy(isDeleteDialogVisible = false) }
+
+    /**
+     * REQ-04…REQ-06: removes exactly the stored row this form holds. REQ-10: a refused or vanished
+     * row keeps the form open with a message and the record untouched.
+     */
+    fun confirmDelete() {
+        val current = _state.value
+        val id = current.draft.subscriptionId ?: return
+        if (!current.isDeleteDialogVisible || current.isDeleting) return
+        _state.update { it.copy(isDeleteDialogVisible = false, isDeleting = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.delete(id)
+                .onSuccess {
+                    _state.update { state -> state.copy(isDeleting = false, isDeleted = true) }
+                }
+                .onFailure {
+                    _state.update { state ->
+                        state.copy(isDeleting = false, errorMessage = DELETE_ERROR)
+                    }
+                }
+        }
+    }
+
+    /** The screen has left for the list, so the finished flag must not fire again. */
+    fun onDeletedHandled() = _state.update { it.copy(isDeleted = false) }
 
     private fun edit(transform: (SubscriptionDraft) -> SubscriptionDraft) {
         _state.update { current -> current.copy(draft = transform(current.draft), errorMessage = null) }
@@ -103,5 +147,6 @@ class NewSubscriptionViewModel(
     companion object {
         const val SAVE_ERROR = "Не удалось сохранить подписку. Попробуйте ещё раз."
         const val OPEN_ERROR = "Не удалось открыть подписку. Попробуйте ещё раз."
+        const val DELETE_ERROR = "Не удалось удалить подписку. Попробуйте ещё раз."
     }
 }

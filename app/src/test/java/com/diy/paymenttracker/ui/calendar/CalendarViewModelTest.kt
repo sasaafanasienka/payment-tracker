@@ -255,5 +255,7 @@ class CalendarViewModelTest {
         override suspend fun add(subscription: Subscription): Result<Long> = Result.success(1L)
 
         override suspend fun update(subscription: Subscription): Result<Unit> = Result.success(Unit)
+
+        override suspend fun delete(id: Long): Result<Unit> = Result.success(Unit)
     }
 }

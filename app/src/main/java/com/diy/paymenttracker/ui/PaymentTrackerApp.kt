@@ -108,9 +108,13 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             viewModel(key = "subscription-form-$formSession", factory = formFactory)
         val formState by formViewModel.state.collectAsStateWithLifecycle()
 
-        LaunchedEffect(formState.isSaved) {
+        LaunchedEffect(formState.isSaved, formState.isDeleted) {
             if (formState.isSaved) {
                 formViewModel.onSavedHandled()
+                showForm = false
+            } else if (formState.isDeleted) {
+                // REQ-05: the row is gone, so the form has nothing left to hold.
+                formViewModel.onDeletedHandled()
                 showForm = false
             }
         }
@@ -126,6 +130,9 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             onSave = formViewModel::save,
             // REQ-10: leaving writes nothing — the draft is the only thing that changed.
             onBack = { showForm = false },
+            onDeleteRequested = formViewModel::onDeleteRequested,
+            onDeleteDismissed = formViewModel::onDeleteDismissed,
+            onDeleteConfirm = formViewModel::confirmDelete,
             modifier = modifier,
         )
     } else {

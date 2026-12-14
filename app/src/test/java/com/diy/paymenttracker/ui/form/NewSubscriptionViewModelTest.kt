@@ -153,6 +153,8 @@ class NewSubscriptionViewModelTest {
             saved += subscription
             return Result.success(Unit)
         }
+
+        override suspend fun delete(id: Long): Result<Unit> = Result.success(Unit)
     }
 
     private class FailingRepository : SubscriptionRepository {
@@ -171,5 +173,8 @@ class NewSubscriptionViewModelTest {
             attempts += 1
             return Result.failure(IllegalStateException("database refused the write"))
         }
+
+        override suspend fun delete(id: Long): Result<Unit> =
+            Result.failure(IllegalStateException("database refused the write"))
     }
 }
