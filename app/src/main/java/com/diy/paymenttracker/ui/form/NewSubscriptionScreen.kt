@@ -88,15 +88,18 @@ fun NewSubscriptionScreen(
     onSave: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // Read at press time, never from the state this composition received: a write can start and
+    // the back press arrive before the new state has been delivered (REQ-10, REQ-11).
+    canLeave: () -> Boolean = { state.canLeave },
     onDeleteRequested: () -> Unit = {},
     onDeleteDismissed: () -> Unit = {},
     onDeleteConfirm: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    // The screen owns leaving the form: while a save or a delete is in flight, back waits so the
-    // failure message has somewhere to appear (REQ-10, REQ-11).
+    // The screen owns leaving the form: while the initial read, a save or a delete is in flight,
+    // back waits so its failure message has somewhere to appear (REQ-10, REQ-11).
     BackHandler {
-        if (state.canLeave) onBack()
+        if (canLeave()) onBack()
     }
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
@@ -104,7 +107,8 @@ fun NewSubscriptionScreen(
             leading = {
                 // The mockup labels this icon "Назад"; the label also lets a test leave the form.
                 LedgerIconButton(
-                    onClick = { if (state.canLeave) onBack() },
+                    onClick = { if (canLeave()) onBack() },
+                    enabled = state.canLeave,
                     modifier = Modifier.semantics { contentDescription = "Назад" },
                 ) {
                     ChevronLeftIcon(modifier = Modifier.size(18.dp))
@@ -185,13 +189,13 @@ fun NewSubscriptionScreen(
                     color = LedgerColors.InkSecondary,
                     textAlign = TextAlign.Center,
                 )
-                // REQ-01: only a stored row can be deleted, so the add form keeps its layout and a
-                // vanished row offers no action that could only fail.
-                if (state.isEditing && state.draft.subscriptionId != null) {
+                // REQ-01: only a stored row that is still there can be deleted; the add form keeps
+                // its layout and a vanished row offers no action that could only fail.
+                if (state.isDeleteAvailable) {
                     Spacer(modifier = Modifier.height(4.dp))
                     DeleteAction(
                         isDeleting = state.isDeleting,
-                        enabled = state.canLeave,
+                        enabled = state.canDelete,
                         onClick = onDeleteRequested,
                     )
                 }
@@ -217,8 +221,7 @@ fun NewSubscriptionScreen(
  */
 @Composable
 private fun DeleteAction(isDeleting: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    // A save in flight owns the form too, so the action is disabled until no write is running.
-    val actionEnabled = enabled && !isDeleting
+    // [enabled] is the caller's one enable rule; this widget only shows the in-flight label.
     val label = if (isDeleting) "Удаление…" else "Удалить подписку"
     Box(
         modifier = Modifier
@@ -227,16 +230,16 @@ private fun DeleteAction(isDeleting: Boolean, enabled: Boolean, onClick: () -> U
             .semantics {
                 role = Role.Button
                 contentDescription = label
-                if (!actionEnabled) disabled()
+                if (!enabled) disabled()
             }
             .clip(LedgerShapes.Full)
-            .clickable(enabled = actionEnabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = LedgerText.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-            color = if (actionEnabled) LedgerColors.Coral else LedgerColors.InkDisabled,
+            color = if (enabled) LedgerColors.Coral else LedgerColors.InkDisabled,
         )
     }
 }

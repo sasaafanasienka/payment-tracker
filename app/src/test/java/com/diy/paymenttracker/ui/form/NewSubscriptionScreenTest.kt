@@ -151,6 +151,35 @@ class NewSubscriptionScreenTest {
     }
 
     @Test
+    fun `a failed load keeps save disabled and shows the reason`() {
+        showForm(
+            editState(
+                loadFailed = true,
+                errorMessage = NewSubscriptionViewModel.LOAD_ERROR,
+            ),
+        )
+
+        // A filled form must not offer a save that can only repeat the failed read.
+        compose.onNodeWithText("Сохранить изменения").assertIsNotEnabled()
+        compose.onNodeWithText(NewSubscriptionViewModel.LOAD_ERROR).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a gone row disables save and removes the delete action`() {
+        showForm(
+            editState(
+                rowGone = true,
+                errorMessage = NewSubscriptionViewModel.OPEN_ERROR,
+            ),
+        )
+
+        // Both controls that could only retry a gone row are gone from the form.
+        compose.onNodeWithText("Сохранить изменения").assertIsNotEnabled()
+        compose.onNodeWithText("Удалить подписку").assertDoesNotExist()
+        compose.onNodeWithText(NewSubscriptionViewModel.OPEN_ERROR).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `the delete confirmation names the stored service and its buttons call back`() {
         var confirms = 0
         var dismisses = 0
@@ -270,7 +299,10 @@ class NewSubscriptionScreenTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithContentDescription("Назад")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
 
@@ -300,12 +332,65 @@ class NewSubscriptionScreenTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithContentDescription("Назад")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
 
         assertEquals(0, backs)
         assertEquals(0, hostBacks)
+    }
+
+    @Test
+    fun `the back button and system back are ignored while the stored row is loading`() {
+        var backs = 0
+        var hostBacks = 0
+        val state = editState(isLoading = true)
+        compose.setContent {
+            LedgerTheme {
+                BackHandler { hostBacks += 1 }
+                NewSubscriptionScreen(
+                    state = state,
+                    onNameChange = {},
+                    onAmountChange = {},
+                    onCurrencyChange = {},
+                    onUnitChange = {},
+                    onCountChange = {},
+                    onDateChange = {},
+                    onSave = {},
+                    onBack = { backs += 1 },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Назад")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        // Leaving during the read would discard LOAD_ERROR before the user could see it.
+        assertEquals(0, backs)
+        assertEquals(0, hostBacks)
+    }
+
+    @Test
+    fun `back pressed before the in-flight state recomposes still reads the live leave rule`() {
+        var backs = 0
+        var canLeave = true
+        showForm(editState(), onBack = { backs += 1 }, canLeave = { canLeave })
+
+        // The write started: the view model already says "no", but this composition still holds the
+        // pre-write state because no recomposition has been delivered yet.
+        canLeave = false
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        assertEquals(0, backs)
     }
 
     @Test
@@ -352,6 +437,7 @@ class NewSubscriptionScreenTest {
     private fun showForm(
         state: NewSubscriptionUiState,
         onBack: () -> Unit = {},
+        canLeave: () -> Boolean = { state.canLeave },
         onDeleteRequested: () -> Unit = {},
         onDeleteDismissed: () -> Unit = {},
         onDeleteConfirm: () -> Unit = {},
@@ -368,6 +454,7 @@ class NewSubscriptionScreenTest {
                     onDateChange = {},
                     onSave = {},
                     onBack = onBack,
+                    canLeave = canLeave,
                     onDeleteRequested = onDeleteRequested,
                     onDeleteDismissed = onDeleteDismissed,
                     onDeleteConfirm = onDeleteConfirm,
@@ -392,13 +479,21 @@ class NewSubscriptionScreenTest {
         storedName: String? = "Netflix",
         isDeleting: Boolean = false,
         isSaving: Boolean = false,
+        isLoading: Boolean = false,
         isDeleteDialogVisible: Boolean = false,
+        loadFailed: Boolean = false,
+        rowGone: Boolean = false,
+        errorMessage: String? = null,
     ) = NewSubscriptionUiState(
         draft = draft,
         isEditing = true,
         isSaving = isSaving,
+        isLoading = isLoading,
+        errorMessage = errorMessage,
         storedName = storedName,
         isDeleteDialogVisible = isDeleteDialogVisible,
         isDeleting = isDeleting,
+        loadFailed = loadFailed,
+        rowGone = rowGone,
     )
 }

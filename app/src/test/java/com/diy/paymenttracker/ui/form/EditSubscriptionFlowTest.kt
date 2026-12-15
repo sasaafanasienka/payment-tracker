@@ -283,6 +283,7 @@ private fun EditFlow(repository: SubscriptionRepository) {
             onDateChange = viewModel::onDateChange,
             onSave = viewModel::save,
             onBack = { showForm = false },
+            canLeave = { viewModel.state.value.canLeave },
         )
     } else {
         val subscriptions by repository.observeSubscriptions().collectAsState(initial = emptyList())

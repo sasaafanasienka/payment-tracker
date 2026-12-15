@@ -33,9 +33,6 @@ class NewSubscriptionViewModel(
     )
     val state: StateFlow<NewSubscriptionUiState> = _state.asStateFlow()
 
-    /** True when the initial read threw, so a save reports that retryable failure, not "gone". */
-    private var loadFailed: Boolean = false
-
     init {
         // Reading the id rather than a passed-in record keeps the form filled after a process
         // restart, when the screen is recreated before the list has emitted anything (REQ-12).
@@ -63,13 +60,6 @@ class NewSubscriptionViewModel(
     fun save() {
         val current = _state.value
         if (!current.canSave) return
-        // The form's mode decides add vs edit, never the draft's id: a failed load leaves the
-        // draft without an id, and that must be an error instead of a silent insert. A throwing
-        // find is retryable, so it keeps LOAD_ERROR rather than claiming the row was deleted.
-        if (editingId != null && current.draft.subscriptionId == null) {
-            _state.update { it.copy(errorMessage = if (loadFailed) LOAD_ERROR else OPEN_ERROR) }
-            return
-        }
         val subscription = current.draft.toSubscription() ?: return
         _state.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
@@ -80,7 +70,13 @@ class NewSubscriptionViewModel(
                 .onSuccess { _state.update { state -> state.copy(isSaving = false, isSaved = true) } }
                 .onFailure { error ->
                     _state.update { state ->
-                        state.copy(isSaving = false, errorMessage = writeFailure(error, SAVE_ERROR))
+                        state.copy(
+                            isSaving = false,
+                            // A gone row is terminal: the next tap must not rewrite a row that
+                            // no longer exists, so both save and delete stay disabled.
+                            rowGone = state.rowGone || error is SubscriptionGoneException,
+                            errorMessage = writeFailure(error, SAVE_ERROR),
+                        )
                     }
                 }
         }
@@ -97,18 +93,19 @@ class NewSubscriptionViewModel(
             }
             _state.update { current ->
                 when {
-                    result.isFailure -> {
-                        loadFailed = true
-                        current.copy(isLoading = false, errorMessage = LOAD_ERROR)
-                    }
-                    result.getOrNull() == null -> {
-                        loadFailed = false
-                        // The row is gone: keep the form open on an invalid draft so save stays
-                        // disabled, and say why. Retrying cannot bring the record back.
-                        current.copy(isLoading = false, errorMessage = OPEN_ERROR)
-                    }
+                    result.isFailure -> current.copy(
+                        isLoading = false,
+                        loadFailed = true,
+                        errorMessage = LOAD_ERROR,
+                    )
+                    result.getOrNull() == null -> current.copy(
+                        isLoading = false,
+                        // The row is gone: keep the form open on an invalid draft, say why, and
+                        // record the terminal outcome so save and delete cannot retry it.
+                        rowGone = true,
+                        errorMessage = OPEN_ERROR,
+                    )
                     else -> {
-                        loadFailed = false
                         val stored = requireNotNull(result.getOrNull())
                         // REQ-02: the stored name is what the delete confirmation names, not an
                         // unsaved edit of the field.
@@ -129,6 +126,8 @@ class NewSubscriptionViewModel(
      */
     fun onDeleteRequested() {
         val current = _state.value
+        // A gone row has nothing left to delete, so asking again can only fail.
+        if (current.rowGone || current.loadFailed) return
         if (current.draft.subscriptionId == null || current.isDeleting || current.isSaving) return
         _state.update { it.copy(isDeleteDialogVisible = true, errorMessage = null) }
     }
@@ -143,6 +142,7 @@ class NewSubscriptionViewModel(
     fun confirmDelete() {
         val current = _state.value
         val id = current.draft.subscriptionId ?: return
+        if (current.rowGone) return
         if (!current.isDeleteDialogVisible || current.isDeleting || current.isSaving) return
         _state.update { it.copy(isDeleteDialogVisible = false, isDeleting = true, errorMessage = null) }
         viewModelScope.launch {
@@ -152,7 +152,12 @@ class NewSubscriptionViewModel(
                 }
                 .onFailure { error ->
                     _state.update { state ->
-                        state.copy(isDeleting = false, errorMessage = writeFailure(error, DELETE_ERROR))
+                        state.copy(
+                            isDeleting = false,
+                            // REQ-10: a vanished row is terminal, not an invitation to retry.
+                            rowGone = state.rowGone || error is SubscriptionGoneException,
+                            errorMessage = writeFailure(error, DELETE_ERROR),
+                        )
                     }
                 }
         }
@@ -162,7 +167,18 @@ class NewSubscriptionViewModel(
     fun onDeletedHandled() = _state.update { it.copy(isDeleted = false) }
 
     private fun edit(transform: (SubscriptionDraft) -> SubscriptionDraft) {
-        _state.update { current -> current.copy(draft = transform(current.draft), errorMessage = null) }
+        _state.update { current ->
+            current.copy(
+                draft = transform(current.draft),
+                // Typing cannot clear a failure that is about the stored record: a failed read
+                // keeps LOAD_ERROR and a gone row keeps its non-retryable message.
+                errorMessage = when {
+                    current.loadFailed -> LOAD_ERROR
+                    current.rowGone -> OPEN_ERROR
+                    else -> null
+                },
+            )
+        }
     }
 
     /** A row that vanished must not invite a retry; only a refused write uses the generic copy. */

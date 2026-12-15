@@ -114,4 +114,35 @@ class SubscriptionDraftTest {
         assertNull(validDraft().copy(intervalCountText = "0").toSubscription())
         assertNull(validDraft().copy(amountText = "abc").toSubscription())
     }
+
+    @Test
+    fun `the leave policy waits for the initial read and for either write`() {
+        assertTrue(NewSubscriptionUiState(draft = validDraft()).canLeave)
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), isLoading = true).canLeave)
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), isSaving = true).canLeave)
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), isDeleting = true).canLeave)
+    }
+
+    @Test
+    fun `a failed load and a gone row both keep save disabled`() {
+        assertTrue(NewSubscriptionUiState(draft = validDraft()).canSave)
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), loadFailed = true).canSave)
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), rowGone = true).canSave)
+    }
+
+    @Test
+    fun `delete needs a stored row that is still there and no write in flight`() {
+        val stored = NewSubscriptionUiState(
+            draft = validDraft().copy(subscriptionId = 7L),
+            isEditing = true,
+        )
+        assertTrue(stored.canDelete)
+        // The add form has nothing to delete, and neither has a row that is gone.
+        assertFalse(NewSubscriptionUiState(draft = validDraft(), isEditing = true).canDelete)
+        assertFalse(stored.copy(rowGone = true).canDelete)
+        // One enable rule: a read or either write in flight owns the form.
+        assertFalse(stored.copy(isLoading = true).canDelete)
+        assertFalse(stored.copy(isSaving = true).canDelete)
+        assertFalse(stored.copy(isDeleting = true).canDelete)
+    }
 }

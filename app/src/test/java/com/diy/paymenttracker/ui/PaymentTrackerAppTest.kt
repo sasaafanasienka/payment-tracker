@@ -187,6 +187,41 @@ class PaymentTrackerAppTest {
         assertTrue(runBlocking { repository.observeSubscriptions().first() }.any { it.name == "Netflix" })
     }
 
+    @Test
+    fun `a failed save with a back attempt during it keeps the form open and shows the error`() {
+        val gated = GatedFailingSaveRepository(repository)
+        showApp(gated)
+
+        compose.onNodeWithText("Подписки").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Netflix").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("14,99")
+        compose.onNodeWithText("Сохранить изменения").performClick()
+        // The wrapper suspends until released, so the save is certainly in flight.
+        compose.waitUntil(timeoutMillis = 5_000) { gated.updateStarted.isCompleted }
+
+        // Back must not close the form while the write is in flight, or SAVE_ERROR is hidden. The
+        // press happens before any recomposition settles, so the screen must ask the view model.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+
+        gated.releaseUpdate()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(NewSubscriptionViewModel.SAVE_ERROR)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+        compose.onNodeWithText(NewSubscriptionViewModel.SAVE_ERROR).assertIsDisplayed()
+        // The refused write changed nothing: the stored row still holds its original amount.
+        val stored = runBlocking { repository.observeSubscriptions().first() }
+        assertEquals(1399L, stored.single { it.name == "Netflix" }.amountMinor)
+    }
+
     private fun showApp(repositoryOverride: SubscriptionRepository? = null) {
         compose.setContent {
             LedgerTheme {
@@ -211,6 +246,25 @@ class PaymentTrackerAppTest {
         }
 
         fun releaseDelete() {
+            release.complete(Unit)
+        }
+    }
+
+    /** The save-side twin: the update hangs, then is refused, so a back attempt has a write to wait for. */
+    private class GatedFailingSaveRepository(
+        private val delegate: SubscriptionRepository,
+    ) : SubscriptionRepository by delegate {
+
+        val updateStarted = CompletableDeferred<Unit>()
+        private val release = CompletableDeferred<Unit>()
+
+        override suspend fun update(subscription: Subscription): Result<Unit> {
+            updateStarted.complete(Unit)
+            release.await()
+            return Result.failure(IllegalStateException("database refused the write"))
+        }
+
+        fun releaseUpdate() {
             release.complete(Unit)
         }
     }

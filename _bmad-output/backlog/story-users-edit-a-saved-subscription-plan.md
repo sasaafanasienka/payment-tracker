@@ -45,7 +45,7 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 | REQ-08 | VALIDATION | amount 0 | save stays disabled | No error expected |
 | REQ-09 | VALIDATION | interval count 0 | save stays disabled | No error expected |
 | REQ-10 | EDGE_CASE | change a field, leave the form | stored row unchanged, no write issued | No error expected |
-| REQ-11 | ERROR_CASE | repository refuses the update | form stays open, error message shown, nothing written | error text under the form, save retryable |
+| REQ-11 | ERROR_CASE | repository refuses the update | form stays open, error message shown, nothing written | error text under the form; a refused write is retryable, a vanished row is terminal |
 | REQ-12 | RESTART | edit, kill the process, relaunch | edited values are shown | No error expected |
 
 </frozen-after-approval>
@@ -93,9 +93,9 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 
 - Implemented directly from this plan (no subagent was available at this delegation depth).
 - **`SubscriptionDao`**: added `find(id)` and `@Update update(entity): Int`. `@Update` returns the affected row count, so a vanished row is visible instead of silently "succeeding".
-- **`SubscriptionRepository`**: added `find` and `update`; `RoomSubscriptionRepository.update` maps 0 rows to `Result.failure(NoSuchElementException)`, and mirrors `add`'s `CancellationException` rethrow.
+- **`SubscriptionRepository`**: added `find` and `update`; `RoomSubscriptionRepository.update` maps 0 rows to `Result.failure(SubscriptionGoneException)`, and mirrors `add`'s `CancellationException` rethrow.
 - **`SubscriptionDraft`**: gained `subscriptionId: Long? = null` (last parameter, so no existing call site moved), `SubscriptionDraft.from(subscription)` for the pre-fill, and `toSubscription()` now sets `id = subscriptionId ?: 0L`. `NewSubscriptionUiState` gained `isEditing` and `isLoading`; `canSave` also waits for the load.
-- **`NewSubscriptionViewModel`**: new optional `editingId` constructor argument. `init` reads the row through `repository.find` (not a passed-in record, so a recreated ViewModel after process death still fills the form); a missing row sets `OPEN_ERROR` and leaves the draft invalid. `save()` picks `repository.update` when `draft.subscriptionId != null`, otherwise `repository.add`, and keeps the add path's `SAVE_ERROR`.
+- **`NewSubscriptionViewModel`**: new optional `editingId` constructor argument. `init` reads the row through `repository.find` (not a passed-in record, so a recreated ViewModel after process death still fills the form); a missing row sets `OPEN_ERROR`, records the terminal `rowGone` state and leaves the draft invalid. `save()` picks `repository.update` when `draft.subscriptionId != null`, otherwise `repository.add`, and keeps the add path's `SAVE_ERROR`; an update that reports `SubscriptionGoneException` also sets `rowGone`, so a second save writes nothing.
 - **`NewSubscriptionScreen`**: unchanged layout; the header reads `Изменить подписку` and the button `Сохранить изменения` when `state.isEditing`. Added `contentDescription = "Назад"` to the icon-only back button (matches the mockup's `aria-label="Назад"` and makes the surface reachable from a test). No colors, spacing or shapes touched.
 - **`SubscriptionsScreen`**: `onSubscriptionClick` (default no-op) and `Modifier.clickable` on the row; the row's visuals are untouched, as the mockup has no edit affordance. The header plus button gained `contentDescription = "Добавить подписку"`.
 - **`PaymentTrackerApp`**: `editingId` is `rememberSaveable` (`0` means "adding", Room ids start at 1), the form ViewModel is keyed per `formSession` and constructed with the editing id, and `BackHandler` leaving the form writes nothing.
@@ -108,6 +108,11 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 
 ## Plan Change Log
 
+### 2026-12-15 — third review pass
+- Leave rule: the form's back (system and header arrow) waits for the initial read and for either write, and the screen asks the view model's current state at press time rather than the state delivered to composition. The header icon now carries an enabled/disabled state.
+- A failed load keeps `canSave == false` (its reason lives in `NewSubscriptionUiState.loadFailed`), and a row reported gone by `find` or `update` is terminal (`rowGone`), so save stays disabled and a second attempt writes nothing.
+- Stale notes corrected: `SubscriptionGoneException` replaces `NoSuchElementException`; a vanished row is not a retryable write failure.
+
 ## Review Triage Log
 
 ## Design Notes
@@ -116,7 +121,7 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 - **Identity, not a new row.** The draft carries `subscriptionId`; `toSubscription()` puts it into `Subscription.id`, and the repository writes with Room's `@Update` on that primary key. Nothing deletes and re-inserts, so the row id (and therefore the list position among equal dates) does not move. `save()` picks the branch by `draft.subscriptionId != null`, so the add path is untouched (`id = 0` → `@Insert`).
 - **Prefill text uses the app's own money format.** `Money.formatAmount(1399, "USD")` → `"13,99"`, which `Money.parseMinorUnits` reads back as `1399`; a zero-decimal currency such as JPY round-trips as `"1200"`.
 - **Loading the row.** The ViewModel takes the id (not the whole record) and reads it through `repository.find(id)`, so a recreated ViewModel after process death still fills the form; a missing row leaves the draft invalid, save disabled, and the open error shown.
-- **Zero affected rows is a failure.** `@Update` returns 0 when the row vanished; that must surface as REQ-11's error rather than a silent "saved".
+- **Zero affected rows is a failure.** `@Update` returns 0 when the row vanished; that must surface as REQ-11's error rather than a silent "saved". The form treats it as terminal (`rowGone`), so a second save cannot rewrite a row that is no longer stored.
 - **No schema change.** The columns already hold exactly what an edit writes, so `AppDatabase` stays at version 1 and `app/schemas/…/1.json` is untouched.
 
 ## Verification

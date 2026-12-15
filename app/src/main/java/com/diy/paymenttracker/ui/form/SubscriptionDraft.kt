@@ -109,14 +109,38 @@ data class NewSubscriptionUiState(
     val isDeleting: Boolean = false,
     /** True once the record is gone, so the app returns to the list (REQ-05). */
     val isDeleted: Boolean = false,
+    /**
+     * True when the initial read threw. The reason lives in the state, not beside it, so a failed
+     * load keeps save disabled and every reducer run sees the same value (REQ-11).
+     */
+    val loadFailed: Boolean = false,
+    /**
+     * True once the stored row is known to be gone: the initial read returned null, or an update
+     * or delete reported [com.diy.paymenttracker.data.SubscriptionGoneException]. The outcome is
+     * terminal — save and delete stay disabled, because retrying cannot bring the row back.
+     */
+    val rowGone: Boolean = false,
 ) {
     val canSave: Boolean
-        get() = draft.canSave && !isSaving && !isLoading && !isDeleting
+        get() = draft.canSave &&
+            !isSaving &&
+            !isLoading &&
+            !isDeleting &&
+            !loadFailed &&
+            !rowGone
 
     /**
-     * Leaving while a save or a delete is in flight would hide its failure message, so the one
-     * leave policy is: back waits for the write to settle.
+     * The one leave policy: back waits while the initial read or either write is in flight, so
+     * LOAD_ERROR, SAVE_ERROR and DELETE_ERROR always have somewhere to appear.
      */
     val canLeave: Boolean
-        get() = !isSaving && !isDeleting
+        get() = !isSaving && !isDeleting && !isLoading
+
+    /** The delete surface exists only for a stored row that is still there. */
+    val isDeleteAvailable: Boolean
+        get() = isEditing && draft.subscriptionId != null && !rowGone
+
+    /** The delete action's single enable rule; the widget only renders it. */
+    val canDelete: Boolean
+        get() = isDeleteAvailable && canLeave
 }
