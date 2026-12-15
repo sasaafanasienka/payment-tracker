@@ -92,6 +92,7 @@ fun LedgerHeader(
 fun LedgerIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -99,7 +100,9 @@ fun LedgerIconButton(
             .size(36.dp)
             .clip(LedgerShapes.Full)
             .background(Color.White.copy(alpha = 0.14f))
-            .clickable(onClick = onClick),
+            // A disabled icon must announce itself as disabled, not promise an action it drops.
+            .semantics { if (!enabled) disabled() }
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()

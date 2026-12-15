@@ -135,9 +135,11 @@ fun PaymentTrackerApp(
             onCountChange = formViewModel::onCountChange,
             onDateChange = formViewModel::onDateChange,
             onSave = formViewModel::save,
-            // Leaving writes nothing — the draft is the only thing that changed. The screen's own
-            // guard keeps the form open while a write is in flight (REQ-10, REQ-11).
+            // Leaving writes nothing — the draft is the only thing that changed. The screen asks
+            // the view model's current state, so a back press that arrives before recomposition
+            // still waits for an in-flight read or write (REQ-10, REQ-11).
             onBack = { showForm = false },
+            canLeave = { formViewModel.state.value.canLeave },
             onDeleteRequested = formViewModel::onDeleteRequested,
             onDeleteDismissed = formViewModel::onDeleteDismissed,
             onDeleteConfirm = formViewModel::confirmDelete,

@@ -153,6 +153,36 @@ class DeleteSubscriptionViewModelTest {
         }
 
     @Test
+    fun `a vanished row is terminal so a second delete writes nothing`() = runTest(testDispatcher) {
+        val repository = repository()
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 2L)
+        advanceUntilIdle()
+
+        // The row is removed behind the form's back; the first delete reports the gone row.
+        assertTrue(repository.delete(2L).isSuccess)
+        viewModel.onDeleteRequested()
+        viewModel.confirmDelete()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.rowGone)
+        assertFalse(viewModel.state.value.canDelete)
+        assertFalse(viewModel.state.value.canSave)
+        assertEquals(NewSubscriptionViewModel.OPEN_ERROR, viewModel.state.value.errorMessage)
+        assertEquals(2, repository.deleteCalls)
+
+        // Neither control can retry the gone row: asking again opens nothing, confirming writes nothing.
+        viewModel.onDeleteRequested()
+        assertFalse(viewModel.state.value.isDeleteDialogVisible)
+        viewModel.confirmDelete()
+        advanceUntilIdle()
+
+        assertEquals(2, repository.deleteCalls)
+        assertEquals(0, repository.updateCalls)
+        assertEquals(0, repository.addCalls)
+        assertEquals(listOf(1L, 3L), repository.stored.map { it.id })
+    }
+
+    @Test
     fun `the add form has no delete path`() = runTest(testDispatcher) {
         val repository = repository()
         val viewModel = NewSubscriptionViewModel(repository)

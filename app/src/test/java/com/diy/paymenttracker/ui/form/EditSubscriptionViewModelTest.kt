@@ -153,6 +153,8 @@ class EditSubscriptionViewModelTest {
         assertEquals(NewSubscriptionViewModel.OPEN_ERROR, viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.isLoading)
         assertFalse(viewModel.state.value.canSave)
+        assertFalse(viewModel.state.value.canDelete)
+        assertTrue(viewModel.state.value.rowGone)
         assertNull(viewModel.state.value.draft.subscriptionId)
     }
 
@@ -165,11 +167,14 @@ class EditSubscriptionViewModelTest {
         assertEquals(NewSubscriptionViewModel.LOAD_ERROR, viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.isLoading)
         assertFalse(viewModel.state.value.canSave)
+        assertTrue(viewModel.state.value.loadFailed)
 
-        // Naming and pricing the draft must not turn the retryable read failure into a "deleted"
-        // report: save repeats LOAD_ERROR and never writes.
+        // Naming and pricing the draft must not enable a save that can only re-report the failed
+        // read: the load failure stays in the state, so save is disabled and nothing is written.
         viewModel.onNameChange("Ghost")
         viewModel.onAmountChange("9,99")
+        assertFalse(viewModel.state.value.canSave)
+        assertEquals(NewSubscriptionViewModel.LOAD_ERROR, viewModel.state.value.errorMessage)
         viewModel.save()
         advanceUntilIdle()
 
@@ -196,6 +201,36 @@ class EditSubscriptionViewModelTest {
         assertFalse(viewModel.state.value.isSaving)
         assertEquals(0, repository.addCalls)
         assertEquals(1, repository.updateCalls)
+        assertTrue(repository.stored.isEmpty())
+    }
+
+    @Test
+    fun `a vanished row is terminal so a second save writes nothing`() = runTest(testDispatcher) {
+        val repository = InMemorySubscriptionRepository(listOf(netflix))
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 7L)
+        advanceUntilIdle()
+        assertTrue(repository.delete(7L).isSuccess)
+
+        viewModel.onNameChange("Ghost")
+        viewModel.save()
+        advanceUntilIdle()
+
+        // The first attempt discovered the row was gone; both controls are now terminal.
+        assertTrue(viewModel.state.value.rowGone)
+        assertFalse(viewModel.state.value.canSave)
+        assertFalse(viewModel.state.value.canDelete)
+        assertEquals(NewSubscriptionViewModel.OPEN_ERROR, viewModel.state.value.errorMessage)
+        assertEquals(1, repository.updateCalls)
+
+        // A second save, even with a still-valid draft, must not write again.
+        viewModel.onAmountChange("9,99")
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.updateCalls)
+        assertEquals(0, repository.addCalls)
+        // Only the test's own setup delete ran; the form never tried to delete either.
+        assertEquals(1, repository.deleteCalls)
         assertTrue(repository.stored.isEmpty())
     }
 

@@ -44,7 +44,7 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 | REQ-07 | HAPPY_PATH | delete the only subscription due on a day | that day carries no payment marker | No error expected |
 | REQ-08 | MONEY | delete a subscription due this month | the month total drops that amount | No error expected |
 | REQ-09 | EMPTY | delete the only stored subscription | the list's empty state with its add action | No error expected |
-| REQ-10 | ERROR_CASE | repository refuses the delete, or the row has vanished | form stays open, error shown, record still stored | error text under the form, delete retryable |
+| REQ-10 | ERROR_CASE | repository refuses the delete, or the row has vanished | form stays open, error shown, record still stored | error text under the form; a refused delete is retryable, a vanished row is terminal |
 | REQ-11 | RESTART | delete, kill the process, relaunch | the deleted subscription is absent | No error expected |
 | REQ-12 | EXPORT | delete, then export | the JSON carries the remaining subscriptions only | No error expected |
 
@@ -53,10 +53,10 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 ## Code Map
 
 - `app/src/main/java/com/diy/paymenttracker/data/SubscriptionDao.kt` вЂ” has `observeAll`, `getAll`, `find`, `count`, `@Insert`, `@Update`. Add one delete query that takes the id and returns the affected row count.
-- `app/src/main/java/com/diy/paymenttracker/data/SubscriptionRepository.kt` вЂ” `delete(id)` on the interface; `RoomSubscriptionRepository` mirrors `update`'s shape (0 rows в†’ `Result.failure(NoSuchElementException)`, `CancellationException` rethrown, other errors as failure).
+- `app/src/main/java/com/diy/paymenttracker/data/SubscriptionRepository.kt` вЂ” `delete(id)` on the interface; `RoomSubscriptionRepository` mirrors `update`'s shape (0 rows в†’ `Result.failure(SubscriptionGoneException)`, `CancellationException` rethrown, other errors as failure).
 - `app/src/main/java/com/diy/paymenttracker/ui/form/SubscriptionDraft.kt` вЂ” `NewSubscriptionUiState` gains `storedName`, `isDeleteDialogVisible`, `isDeleting`, `isDeleted`. `SubscriptionDraft` is untouched: the delete needs only `subscriptionId`.
 - `app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionViewModel.kt` вЂ” `onDeleteRequested()`, `onDeleteDismissed()`, `confirmDelete()`, `onDeletedHandled()`, a `DELETE_ERROR` constant; `load()` also records `storedName`.
-- `app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreen.kt` вЂ” a delete text action only while `state.isEditing`, and the Material3 `AlertDialog` while `state.isDeleteDialogVisible`, styled like the import dialog in `SettingsScreen.kt` (lines 219вЂ“241).
+- `app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreen.kt` вЂ” a delete text action only while `state.isEditing` and `draft.subscriptionId != null`, and the Material3 `AlertDialog` while `state.isDeleteDialogVisible`, styled like the import dialog in `SettingsScreen.kt` (lines 219вЂ“241).
 - `app/src/main/java/com/diy/paymenttracker/ui/PaymentTrackerApp.kt` вЂ” the `LaunchedEffect` on `formState.isSaved` also closes the form on `isDeleted`; `onDeletedHandled` resets the flag. No other navigation change.
 - Read-only: `ui/list/SubscriptionsScreen.kt` (its empty state and `Р”РѕР±Р°РІРёС‚СЊ РїРѕРґРїРёСЃРєСѓ` already exist), `ui/list/SubscriptionsViewModel.kt`, `ui/calendar/CalendarViewModel.kt`, `domain/MonthCalendar.kt`, `domain/MonthTotals.kt` вЂ” all recompute from `observeSubscriptions()`.
 - `app/src/test/java/com/diy/paymenttracker/testing/InMemorySubscriptionRepository.kt` plus the fakes in `ui/calendar/CalendarViewModelTest.kt`, `ui/form/NewSubscriptionViewModelTest.kt`, `ui/settings/SettingsViewModelTest.kt` вЂ” they implement the interface, so each needs the new member. Extend, never relax an assertion.
@@ -91,25 +91,30 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 - Implemented directly from this plan: this session runs at a delegation depth that allows no subagents.
 - Parent-agent delegation is the approval for CHECKPOINT 1: no human is reachable from this session, the story, its decisions and `DESIGN.md` settle every open choice, and no Open Questions remained.
 - **`SubscriptionDao`**: `delete(id)` is a `@Query("DELETE FROM subscriptions WHERE id = :id")` returning `Int`, not a `@Delete` on the entity. It takes just the id (no need to read the whole row first), returns the affected count in the same statement, and its 0 is the vanished-row signal the story asks for. Room generates it as one `DELETE`, and `app/schemas/вЂ¦/1.json` is untouched (`AppDatabase` stays version 1, no migration).
-- **`RoomSubscriptionRepository.delete`** mirrors `update`: 0 affected rows becomes `NoSuchElementException`, `CancellationException` is rethrown, any other exception becomes a failure.
-- **`NewSubscriptionUiState`** gained `storedName`, `isDeleteDialogVisible`, `isDeleting`, `isDeleted`. `SubscriptionDraft` is untouched beyond that: the delete needs only its `subscriptionId`.
+- **`RoomSubscriptionRepository.delete`** mirrors `update`: 0 affected rows becomes `SubscriptionGoneException`, `CancellationException` is rethrown, any other exception becomes a failure.
+- **`NewSubscriptionUiState`** gained `storedName`, `isDeleteDialogVisible`, `isDeleting`, `isDeleted`. `SubscriptionDraft` is untouched beyond that: the delete needs only its `subscriptionId`. After the third review pass the state also carries `loadFailed` and the terminal `rowGone` flag, so a vanished row disables both save and delete.
 - **`NewSubscriptionViewModel`**: `onDeleteRequested()` refuses when the draft carries no stored id (so the add form can never delete) and while a delete is in flight; `onDeleteDismissed()` only closes the dialog; `confirmDelete()` requires the visible dialog and re-checks `isDeleting`; `onDeletedHandled()` clears the finished flag. `load()` now also records `storedName`.
-- **`NewSubscriptionScreen`**: the delete action is a 44dp full-width text action in `LedgerColors.Coral` under the save button and its footnote, present only while `state.isEditing`. The confirmation is a Material3 `AlertDialog` matching the import one: raised surface, `РЈРґР°Р»РёС‚СЊ РїРѕРґРїРёСЃРєСѓ?` heading, a body naming the stored service, `РЈРґР°Р»РёС‚СЊ` in coral and `РћС‚РјРµРЅР°` in `InkSecondary`. The new parameters default to no-ops so the existing call sites keep compiling; `PaymentTrackerApp` wires all three.
+- **`NewSubscriptionScreen`**: the delete action is a 44dp full-width text action in `LedgerColors.Coral` under the save button and its footnote, present only while `state.isEditing` and `draft.subscriptionId != null`. The confirmation is a Material3 `AlertDialog` matching the import one: raised surface, `РЈРґР°Р»РёС‚СЊ РїРѕРґРїРёСЃРєСѓ?` heading, a body naming the stored service, `РЈРґР°Р»РёС‚СЊ` in coral and `РћС‚РјРµРЅР°` in `InkSecondary`. The new parameters default to no-ops so the existing call sites keep compiling; `PaymentTrackerApp` wires all three.
 - **`PaymentTrackerApp`**: the `LaunchedEffect` now also closes the form when `formState.isDeleted`, so a confirmed delete lands on the list the same way a save does.
 - **No schema change, no network**: no new dependency, no `Repository` write outside Room, nothing in this change touches the network (INV-8).
 - **Tests added (22)**: `DeleteSubscriptionViewModelTest` (7), `DeleteSubscriptionFlowTest` (6), `SubscriptionDeletePersistenceTest` (7), `DeleteSubscriptionCalendarTest` (2). The four test doubles (`InMemorySubscriptionRepository` plus the three in-class fakes) gained `delete`; no existing assertion changed.
 
 ## Plan Change Log
 
+### 2026-12-15 — third review pass
+- Leave rule: back (system and the header arrow) waits for the initial read, an in-flight save and an in-flight delete. The screen asks the view model's current state at press time, so a press just after a write starts no longer closes the form, and the header icon carries the same enabled/disabled semantics.
+- A row reported gone by `find`, `update` or `delete` is terminal (`rowGone`): save and delete stay disabled and a second attempt writes nothing. A failed load disables save instead of re-reporting the error, and its reason lives in `NewSubscriptionUiState.loadFailed` rather than a mutable field.
+- Stale notes corrected: `SubscriptionGoneException` replaces `NoSuchElementException`; a vanished delete is non-retryable; the delete action needs a stored id, not `isEditing` alone.
+
 ## Review Triage Log
 
 ## Design Notes
 
-- **One form, one destructive action, no new surface.** The delete action is a full-width text action under the save button and its footnote, present only while `state.isEditing`; the add form keeps the exact layout the story shipped. It is not in the header: the header's action slot is the mockup's "РїР»СЋСЃ/РїРѕРёСЃРє" affordance, and a destructive icon there invites the accidental tap the confirmation exists to prevent.
+- **One form, one destructive action, no new surface.** The delete action is a full-width text action under the save button and its footnote, present only while `state.isEditing` and `draft.subscriptionId != null`; the add form keeps the exact layout the story shipped. It is not in the header: the header's action slot is the mockup's "РїР»СЋСЃ/РїРѕРёСЃРє" affordance, and a destructive icon there invites the accidental tap the confirmation exists to prevent.
 - **The dialog follows the import dialog already in the app**, not a new language: `AlertDialog`, `containerColor = LedgerColors.Raised`, heading in `LedgerText.Heading`, body in `InkSecondary`, dismiss in `InkSecondary`. The confirm label uses `LedgerColors.Coral`, the palette's existing "this money/record goes away" accent that the form's error line already uses; no new colour is invented, and the filled 52dp button stays indigo вЂ” coral never becomes a button fill (DESIGN.md, Colors).
 - **The dialog names the stored record, not the draft.** `storedName` is captured in `load()` from the row the form opened, so editing the name field and then deleting still asks about "Netflix" вЂ” the record that is about to go вЂ” instead of a value that was never saved.
 - **`isDeleting` guards the confirmation** against a second tap while the write is in flight, and `confirmDelete()` reads the id from `draft.subscriptionId`, so the add path can never delete anything.
-- **Failure keeps everything visible**: `DELETE_ERROR` under the form, dialog closed, `isDeleted` false, so the user can retry or leave. The row is untouched because the repository only reports success on a non-zero affected count.
+- **Failure keeps everything visible**: `DELETE_ERROR` under the form, dialog closed, `isDeleted` false, so a refused write can be retried or left. A row that vanished (`SubscriptionGoneException` from the read, the update or the delete) is different: it sets the terminal `rowGone` flag, shows `OPEN_ERROR`, and leaves both save and delete disabled because no retry can bring the record back. The row itself is untouched either way, because the repository only reports success on a non-zero affected count.
 - **No schema change**: the table already has the id the delete names, so `AppDatabase` stays at version 1 and `app/schemas/вЂ¦/1.json` is untouched.
 
 ## Verification
@@ -185,3 +190,18 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 
 - low, not worth fixing — "the error text can sit off-screen in the scrollable form": a persistent error area is a UI change beyond a direct correction, and the forms are short enough to keep it visible.
 - low, not worth fixing — "LOAD_ERROR promises a retry with no control": leaving the form and reopening the row is the retry, and changing only the copy is cosmetic.
+
+### 2026-12-15 (third pass, over the second round)
+
+**Summary:** 0 decision-needed, 10 patch, 0 defer, 0 rejected. Verification lens found no gaps this time. What is left is the unfinished half of the previous round's fixes and documentation drift; nothing high, nothing that loses data.
+
+- [x] [Review][Patch] A vanished row still offers controls that can only fail — after `SubscriptionGoneException` the draft keeps its id, `canSave` stays true and the delete action stays enabled, so both retry a row that is gone. Make the gone outcome terminal in state and disable both [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionViewModel.kt:81]
+- [x] [Review][Patch] A failed load turns the primary button into a no-op — `canSave` ignores the failed load, so the user fills the form and pressing save only re-reports the error. Disable save while the load has failed, or retry the read from it [app/src/main/java/com/diy/paymenttracker/ui/form/SubscriptionDraft.kt:116]
+- [x] [Review][Patch] `canLeave` omits `isLoading` — back during the initial read leaves and discards `LOAD_ERROR` [app/src/main/java/com/diy/paymenttracker/ui/form/SubscriptionDraft.kt:120]
+- [x] [Review][Patch] The back guard reads state delivered to composition, so a press just after starting a write still closes the form — decide against the view model's current state and test that window [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreen.kt:98]
+- [x] [Review][Patch] The header back button has no disabled state, so it announces an actionable "Назад" that does nothing during a write [app/src/main/java/com/diy/paymenttracker/ui/components/LedgerComponents.kt:92]
+- [x] [Review][Patch] The enable rule is expressed twice inside `DeleteAction` — the caller passes `canLeave`, which already excludes `isDeleting`, and the widget re-derives it [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreen.kt:190]
+- [x] [Review][Patch] No app-level coverage for the save side of the leave policy — add the save analogue of the failed-delete back test [app/src/test/java/com/diy/paymenttracker/data/../ui/PaymentTrackerAppTest.kt]
+- [x] [Review][Patch] The schema reopen test asserts three fields of the seeded row — assert the whole `Subscription` so currency, interval and date cannot drift [app/src/test/java/com/diy/paymenttracker/data/SubscriptionDeletePersistenceTest.kt:311]
+- [x] [Review][Patch] `loadFailed` is a mutable field assigned inside reducer lambdas — carry the reason in the state instead [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionViewModel.kt:37]
+- [x] [Review][Patch] The story plans still describe the old behaviour — `NoSuchElementException`, a retryable vanished delete, and an action shown on `isEditing` alone [app/_bmad-output plans:47, :59, :94]

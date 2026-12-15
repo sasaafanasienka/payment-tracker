@@ -285,6 +285,7 @@ private fun DeleteFlow(repository: SubscriptionRepository) {
             onDateChange = viewModel::onDateChange,
             onSave = viewModel::save,
             onBack = { showForm = false },
+            canLeave = { viewModel.state.value.canLeave },
             onDeleteRequested = viewModel::onDeleteRequested,
             onDeleteDismissed = viewModel::onDeleteDismissed,
             onDeleteConfirm = viewModel::confirmDelete,

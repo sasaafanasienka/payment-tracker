@@ -314,9 +314,8 @@ class SubscriptionDeletePersistenceTest {
             assertEquals("the reopened database must stay at version 1", 1, sqlite.version)
             val rows = RoomSubscriptionRepository(second.subscriptionDao()).observeSubscriptions().first()
             assertEquals(1, rows.size)
-            assertEquals(seededId, rows.single().id)
-            assertEquals("Netflix", rows.single().name)
-            assertEquals(1399L, rows.single().amountMinor)
+            // The whole record must survive: currency, interval unit/count and date cannot drift.
+            assertEquals(netflix().copy(id = seededId), rows.single())
         } finally {
             second.close()
         }
