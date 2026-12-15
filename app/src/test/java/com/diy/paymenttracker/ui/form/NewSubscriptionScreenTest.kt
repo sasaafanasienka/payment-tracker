@@ -169,7 +169,25 @@ class NewSubscriptionScreenTest {
     }
 
     @Test
-    fun `a blank stored name renders a sensible confirmation without the draft fallback`() {
+    fun `a missing stored name renders the generic confirmation without the draft fallback`() {
+        showForm(
+            editState(
+                draft = editDraft().copy(name = "Draft Name"),
+                storedName = null,
+                isDeleteDialogVisible = true,
+            ),
+        )
+
+        // Null stored name is the real fallback trap: the dialog must not name the draft row.
+        compose.onNodeWithText("«Draft Name»", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("«»", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(
+            "Подписка исчезнет из списка, календаря и сумм месяца. Отменить это не получится.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a whitespace stored name also renders the generic confirmation`() {
         showForm(
             editState(
                 draft = editDraft().copy(name = "Draft Name"),
@@ -178,9 +196,7 @@ class NewSubscriptionScreenTest {
             ),
         )
 
-        // The fallback was dropped: an unsaved draft name never becomes the record's name.
         compose.onNodeWithText("«Draft Name»", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("«»", substring = true).assertDoesNotExist()
         compose.onNodeWithText(
             "Подписка исчезнет из списка, календаря и сумм месяца. Отменить это не получится.",
         ).assertIsDisplayed()
@@ -201,6 +217,18 @@ class NewSubscriptionScreenTest {
     }
 
     @Test
+    fun `a save in flight disables the delete action`() {
+        var requests = 0
+        showForm(editState(isSaving = true), onDeleteRequested = { requests += 1 })
+
+        compose.onNodeWithContentDescription("Удалить подписку")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(0, requests)
+    }
+
+    @Test
     fun `the delete action has a description and a 48dp touch target`() {
         showForm(editState())
 
@@ -210,10 +238,51 @@ class NewSubscriptionScreenTest {
     }
 
     @Test
+    fun `system back leaves the form when no write is in flight`() {
+        var backs = 0
+        showForm(editState(), onBack = { backs += 1 })
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        assertEquals(1, backs)
+    }
+
+    @Test
     fun `the back button and system back are ignored while a delete is in flight`() {
         var backs = 0
         var hostBacks = 0
         val state = editState(isDeleting = true)
+        compose.setContent {
+            LedgerTheme {
+                BackHandler { hostBacks += 1 }
+                NewSubscriptionScreen(
+                    state = state,
+                    onNameChange = {},
+                    onAmountChange = {},
+                    onCurrencyChange = {},
+                    onUnitChange = {},
+                    onCountChange = {},
+                    onDateChange = {},
+                    onSave = {},
+                    onBack = { backs += 1 },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        assertEquals(0, backs)
+        assertEquals(0, hostBacks)
+    }
+
+    @Test
+    fun `the back button and system back are ignored while a save is in flight`() {
+        var backs = 0
+        var hostBacks = 0
+        val state = editState(isSaving = true)
         compose.setContent {
             LedgerTheme {
                 BackHandler { hostBacks += 1 }
@@ -322,10 +391,12 @@ class NewSubscriptionScreenTest {
         draft: SubscriptionDraft = editDraft(),
         storedName: String? = "Netflix",
         isDeleting: Boolean = false,
+        isSaving: Boolean = false,
         isDeleteDialogVisible: Boolean = false,
     ) = NewSubscriptionUiState(
         draft = draft,
         isEditing = true,
+        isSaving = isSaving,
         storedName = storedName,
         isDeleteDialogVisible = isDeleteDialogVisible,
         isDeleting = isDeleting,

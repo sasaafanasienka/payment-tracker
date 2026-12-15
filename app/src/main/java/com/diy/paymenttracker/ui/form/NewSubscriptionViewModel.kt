@@ -2,6 +2,7 @@ package com.diy.paymenttracker.ui.form
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.diy.paymenttracker.data.SubscriptionGoneException
 import com.diy.paymenttracker.data.SubscriptionRepository
 import com.diy.paymenttracker.domain.IntervalUnit
 import com.diy.paymenttracker.domain.Subscription
@@ -32,6 +33,9 @@ class NewSubscriptionViewModel(
     )
     val state: StateFlow<NewSubscriptionUiState> = _state.asStateFlow()
 
+    /** True when the initial read threw, so a save reports that retryable failure, not "gone". */
+    private var loadFailed: Boolean = false
+
     init {
         // Reading the id rather than a passed-in record keeps the form filled after a process
         // restart, when the screen is recreated before the list has emitted anything (REQ-12).
@@ -60,9 +64,10 @@ class NewSubscriptionViewModel(
         val current = _state.value
         if (!current.canSave) return
         // The form's mode decides add vs edit, never the draft's id: a failed load leaves the
-        // draft without an id, and that must be an error instead of a silent insert.
+        // draft without an id, and that must be an error instead of a silent insert. A throwing
+        // find is retryable, so it keeps LOAD_ERROR rather than claiming the row was deleted.
         if (editingId != null && current.draft.subscriptionId == null) {
-            _state.update { it.copy(errorMessage = OPEN_ERROR) }
+            _state.update { it.copy(errorMessage = if (loadFailed) LOAD_ERROR else OPEN_ERROR) }
             return
         }
         val subscription = current.draft.toSubscription() ?: return
@@ -73,9 +78,9 @@ class NewSubscriptionViewModel(
                 if (editingId != null) repository.update(subscription) else repository.add(subscription).map { Unit }
             outcome
                 .onSuccess { _state.update { state -> state.copy(isSaving = false, isSaved = true) } }
-                .onFailure {
+                .onFailure { error ->
                     _state.update { state ->
-                        state.copy(isSaving = false, errorMessage = SAVE_ERROR)
+                        state.copy(isSaving = false, errorMessage = writeFailure(error, SAVE_ERROR))
                     }
                 }
         }
@@ -92,13 +97,18 @@ class NewSubscriptionViewModel(
             }
             _state.update { current ->
                 when {
-                    result.isFailure -> current.copy(isLoading = false, errorMessage = LOAD_ERROR)
+                    result.isFailure -> {
+                        loadFailed = true
+                        current.copy(isLoading = false, errorMessage = LOAD_ERROR)
+                    }
                     result.getOrNull() == null -> {
+                        loadFailed = false
                         // The row is gone: keep the form open on an invalid draft so save stays
                         // disabled, and say why. Retrying cannot bring the record back.
                         current.copy(isLoading = false, errorMessage = OPEN_ERROR)
                     }
                     else -> {
+                        loadFailed = false
                         val stored = requireNotNull(result.getOrNull())
                         // REQ-02: the stored name is what the delete confirmation names, not an
                         // unsaved edit of the field.
@@ -140,9 +150,9 @@ class NewSubscriptionViewModel(
                 .onSuccess {
                     _state.update { state -> state.copy(isDeleting = false, isDeleted = true) }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _state.update { state ->
-                        state.copy(isDeleting = false, errorMessage = DELETE_ERROR)
+                        state.copy(isDeleting = false, errorMessage = writeFailure(error, DELETE_ERROR))
                     }
                 }
         }
@@ -154,6 +164,10 @@ class NewSubscriptionViewModel(
     private fun edit(transform: (SubscriptionDraft) -> SubscriptionDraft) {
         _state.update { current -> current.copy(draft = transform(current.draft), errorMessage = null) }
     }
+
+    /** A row that vanished must not invite a retry; only a refused write uses the generic copy. */
+    private fun writeFailure(error: Throwable, fallback: String): String =
+        if (error is SubscriptionGoneException) OPEN_ERROR else fallback
 
     companion object {
         const val SAVE_ERROR = "Не удалось сохранить подписку. Попробуйте ещё раз."

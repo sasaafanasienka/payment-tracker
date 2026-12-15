@@ -142,6 +142,9 @@ class SubscriptionDeletePersistenceTest {
                 before.totals.associate { it.currency to it.amountMinor },
             )
             assertEquals(3, before.paymentCount)
+            // Pin the annual share before the delete, so the empty list after is not vacuous.
+            assertEquals(listOf("USD"), before.annualTotals.map { it.currency })
+            assertEquals(33900L, before.annualTotals.single().amountMinor)
 
             // The annual USD row leaves: only its yearly amount disappears from the totals.
             assertTrue(repository.delete(adobeId).isSuccess)
@@ -179,7 +182,7 @@ class SubscriptionDeletePersistenceTest {
 
             // REQ-10: a vanished row is a visible failure, never a silent "deleted".
             assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull() is NoSuchElementException)
+            assertTrue(result.exceptionOrNull() is SubscriptionGoneException)
             assertEquals(2, database.subscriptionDao().count())
             assertEquals(before, rawRows(database))
         } finally {
@@ -270,12 +273,13 @@ class SubscriptionDeletePersistenceTest {
     }
 
     @Test
-    fun `the database stays at schema version 1 and opens file-backed without a migration`() = runBlocking {
-        val database = AppDatabase.build(context, SCHEMA_DB)
-        try {
+    fun `the database stays at schema version 1 and reopens file-backed without a migration`() = runBlocking {
+        context.deleteDatabase(SCHEMA_DB)
+        val first = AppDatabase.build(context, SCHEMA_DB)
+        val seededId = try {
             // A real file opened with the production builder and no migration callback: Room
             // creates and validates the version-1 schema on its own.
-            val sqlite = database.openHelper.writableDatabase
+            val sqlite = first.openHelper.writableDatabase
             assertEquals("AppDatabase must still be version 1", 1, sqlite.version)
 
             val identity = sqlite
@@ -294,18 +298,42 @@ class SubscriptionDeletePersistenceTest {
                 schema.contains(identity),
             )
 
-            val repository = RoomSubscriptionRepository(database.subscriptionDao())
-            repository.add(netflix()).getOrThrow()
+            val repository = RoomSubscriptionRepository(first.subscriptionDao())
+            val id = repository.add(netflix()).getOrThrow()
             assertEquals(1, repository.observeSubscriptions().first().size)
+            id
         } finally {
-            database.close()
+            first.close()
+        }
+
+        // Reopen the same file with the same production builder: no migration is registered, so a
+        // version bump or a schema drift would fail here, and the seeded row must survive.
+        val second = AppDatabase.build(context, SCHEMA_DB)
+        try {
+            val sqlite = second.openHelper.writableDatabase
+            assertEquals("the reopened database must stay at version 1", 1, sqlite.version)
+            val rows = RoomSubscriptionRepository(second.subscriptionDao()).observeSubscriptions().first()
+            assertEquals(1, rows.size)
+            assertEquals(seededId, rows.single().id)
+            assertEquals("Netflix", rows.single().name)
+            assertEquals(1399L, rows.single().amountMinor)
+        } finally {
+            second.close()
         }
     }
 
-    private fun schemaFile(): File = listOf(
-        File("schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
-        File("app/schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
-    ).first { it.isFile }
+    private fun schemaFile(): File {
+        val candidates = listOf(
+            File("schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
+            File("app/schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
+        )
+        val found = candidates.firstOrNull { it.isFile }
+        assertTrue(
+            "expected the exported Room schema at ${candidates.joinToString(" or ")}",
+            found != null,
+        )
+        return requireNotNull(found)
+    }
 
     /** Every column of every row, as SQLite returns it — the "byte-identical" comparison. */
     private fun rawRows(database: AppDatabase): Map<Long, List<String>> {

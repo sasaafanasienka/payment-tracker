@@ -223,6 +223,7 @@ class SubscriptionEditPersistenceTest {
             val result = repository.update(netflix().copy(id = 999L, name = "Ghost"))
 
             assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is SubscriptionGoneException)
             assertEquals(1, database.subscriptionDao().count())
             assertEquals("Netflix", repository.observeSubscriptions().first().single().name)
         } finally {

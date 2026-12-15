@@ -1,9 +1,11 @@
 package com.diy.paymenttracker.ui
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,8 +16,10 @@ import com.diy.paymenttracker.PaymentTrackerApplication
 import com.diy.paymenttracker.data.SubscriptionRepository
 import com.diy.paymenttracker.domain.IntervalUnit
 import com.diy.paymenttracker.domain.Subscription
+import com.diy.paymenttracker.ui.form.NewSubscriptionViewModel
 import com.diy.paymenttracker.ui.theme.LedgerTheme
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,7 +46,7 @@ import org.robolectric.annotation.Config
 class PaymentTrackerAppTest {
 
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app: PaymentTrackerApplication
         get() = ApplicationProvider.getApplicationContext()
@@ -146,13 +150,69 @@ class PaymentTrackerAppTest {
         assertTrue(stored.none { it.name == "Netflix" })
     }
 
-    private fun showApp() {
+    @Test
+    fun `a failed delete with a back attempt during it keeps the form open and shows the error`() {
+        val gated = GatedFailingRepository(repository)
+        showApp(gated)
+
+        compose.onNodeWithText("Подписки").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Netflix").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+
+        compose.onNodeWithText("Удалить подписку").performClick()
+        compose.onNodeWithText("Удалить").performClick()
+        // The wrapper suspends until released, so the delete is certainly in flight.
+        compose.waitUntil(timeoutMillis = 5_000) { gated.deleteStarted.isCompleted }
+        // Wait for the in-flight state to reach the screen before the back attempt.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Удаление…").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Back must not close the form while the write is in flight, or its error is hidden.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+        compose.onNodeWithText("Удаление…").assertIsDisplayed()
+
+        gated.releaseDelete()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(NewSubscriptionViewModel.DELETE_ERROR)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+        compose.onNodeWithText(NewSubscriptionViewModel.DELETE_ERROR).assertIsDisplayed()
+        assertTrue(runBlocking { repository.observeSubscriptions().first() }.any { it.name == "Netflix" })
+    }
+
+    private fun showApp(repositoryOverride: SubscriptionRepository? = null) {
         compose.setContent {
             LedgerTheme {
-                PaymentTrackerApp()
+                PaymentTrackerApp(repository = repositoryOverride)
             }
         }
         compose.waitForIdle()
+    }
+
+    /** Delegates to the real repository but lets the delete hang, then fail, on demand. */
+    private class GatedFailingRepository(
+        private val delegate: SubscriptionRepository,
+    ) : SubscriptionRepository by delegate {
+
+        val deleteStarted = CompletableDeferred<Unit>()
+        private val release = CompletableDeferred<Unit>()
+
+        override suspend fun delete(id: Long): Result<Unit> {
+            deleteStarted.complete(Unit)
+            release.await()
+            return Result.failure(IllegalStateException("database refused the write"))
+        }
+
+        fun releaseDelete() {
+            release.complete(Unit)
+        }
     }
 
     private fun netflix() = Subscription(

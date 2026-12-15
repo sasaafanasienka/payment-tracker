@@ -148,7 +148,7 @@ class DeleteSubscriptionViewModelTest {
             advanceUntilIdle()
 
             assertFalse(viewModel.state.value.isDeleted)
-            assertEquals(NewSubscriptionViewModel.DELETE_ERROR, viewModel.state.value.errorMessage)
+            assertEquals(NewSubscriptionViewModel.OPEN_ERROR, viewModel.state.value.errorMessage)
             assertEquals(listOf(1L, 3L), repository.stored.map { it.id })
         }
 
