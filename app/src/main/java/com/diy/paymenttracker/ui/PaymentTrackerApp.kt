@@ -108,6 +108,10 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             viewModel(key = "subscription-form-$formSession", factory = formFactory)
         val formState by formViewModel.state.collectAsStateWithLifecycle()
 
+        // REQ-10: while the delete is in flight the form owns the screen; a failure message must
+        // still have somewhere to appear. The inner handler consumes back before the outer one.
+        BackHandler(enabled = formState.isDeleting) {}
+
         LaunchedEffect(formState.isSaved, formState.isDeleted) {
             if (formState.isSaved) {
                 formViewModel.onSavedHandled()
@@ -128,8 +132,9 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             onCountChange = formViewModel::onCountChange,
             onDateChange = formViewModel::onDateChange,
             onSave = formViewModel::save,
-            // REQ-10: leaving writes nothing — the draft is the only thing that changed.
-            onBack = { showForm = false },
+            // REQ-10: leaving writes nothing — the draft is the only thing that changed — and a
+            // delete in flight keeps the form open so its failure can be reported.
+            onBack = { if (!formState.isDeleting) showForm = false },
             onDeleteRequested = formViewModel::onDeleteRequested,
             onDeleteDismissed = formViewModel::onDeleteDismissed,
             onDeleteConfirm = formViewModel::confirmDelete,

@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * The whole delete journey on the real Compose tree, wired the way `PaymentTrackerApp` wires it: the
@@ -97,6 +98,28 @@ class DeleteSubscriptionFlowTest {
         compose.onNodeWithText("Удалить подписку?").assertDoesNotExist()
         compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
         compose.onNodeWithText("13,99").assertIsDisplayed()
+        assertEquals(0, repository.deleteCalls)
+        assertEquals(3, repository.stored.size)
+        assertEquals(netflix(), repository.stored[0])
+    }
+
+    @Test
+    fun `dismissing the confirmation outside the cancel button deletes nothing`() {
+        val repository = repository()
+        show(repository)
+
+        compose.onNodeWithText("Netflix").performClick()
+        compose.onNodeWithText("Удалить подписку").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Удалить подписку?").assertIsDisplayed()
+
+        // REQ-03: a back gesture on the dialog drives onDismissRequest, not the confirm button.
+        val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+        dialog.onBackPressed()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Удалить подписку?").assertDoesNotExist()
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
         assertEquals(0, repository.deleteCalls)
         assertEquals(3, repository.stored.size)
         assertEquals(netflix(), repository.stored[0])

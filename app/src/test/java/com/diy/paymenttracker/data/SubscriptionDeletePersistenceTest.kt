@@ -10,6 +10,7 @@ import com.diy.paymenttracker.data.transfer.RoomSubscriptionTransfer
 import com.diy.paymenttracker.domain.IntervalUnit
 import com.diy.paymenttracker.domain.MonthCalendar
 import com.diy.paymenttracker.domain.Subscription
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -41,6 +42,7 @@ class SubscriptionDeletePersistenceTest {
     @After
     fun cleanUp() {
         context.deleteDatabase(RESTART_DB)
+        context.deleteDatabase(SCHEMA_DB)
     }
 
     @Test
@@ -120,6 +122,45 @@ class SubscriptionDeletePersistenceTest {
             assertEquals(33900L, after.totals.single().amountMinor)
             assertEquals("339,00 USD", after.totals.single().formatted)
             assertEquals(1, after.paymentCount)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `deleting an annual and a foreign-currency subscription drops each from the month totals`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repository = RoomSubscriptionRepository(database.subscriptionDao())
+            repository.add(netflix()).getOrThrow()
+            val adobeId = repository.add(adobe()).getOrThrow()
+            val yandexId = repository.add(yandexPlus()).getOrThrow()
+
+            val before = MonthCalendar.build(repository.observeSubscriptions().first(), YearMonth.of(2026, 10))
+            assertEquals(
+                mapOf("USD" to 35299L, "RUB" to 39900L),
+                before.totals.associate { it.currency to it.amountMinor },
+            )
+            assertEquals(3, before.paymentCount)
+
+            // The annual USD row leaves: only its yearly amount disappears from the totals.
+            assertTrue(repository.delete(adobeId).isSuccess)
+            val withoutAnnual = MonthCalendar.build(repository.observeSubscriptions().first(), YearMonth.of(2026, 10))
+            assertEquals(
+                mapOf("USD" to 1399L, "RUB" to 39900L),
+                withoutAnnual.totals.associate { it.currency to it.amountMinor },
+            )
+            assertTrue(withoutAnnual.annualTotals.isEmpty())
+            assertEquals(2, withoutAnnual.paymentCount)
+
+            // The RUB row leaves: its foreign-currency total disappears with it.
+            assertTrue(repository.delete(yandexId).isSuccess)
+            val withoutForeign = MonthCalendar.build(repository.observeSubscriptions().first(), YearMonth.of(2026, 10))
+            assertEquals(
+                mapOf("USD" to 1399L),
+                withoutForeign.totals.associate { it.currency to it.amountMinor },
+            )
+            assertEquals(1, withoutForeign.paymentCount)
         } finally {
             database.close()
         }
@@ -228,6 +269,44 @@ class SubscriptionDeletePersistenceTest {
         }
     }
 
+    @Test
+    fun `the database stays at schema version 1 and opens file-backed without a migration`() = runBlocking {
+        val database = AppDatabase.build(context, SCHEMA_DB)
+        try {
+            // A real file opened with the production builder and no migration callback: Room
+            // creates and validates the version-1 schema on its own.
+            val sqlite = database.openHelper.writableDatabase
+            assertEquals("AppDatabase must still be version 1", 1, sqlite.version)
+
+            val identity = sqlite
+                .query("SELECT identity_hash FROM room_master_table WHERE id = 42")
+                .use { cursor ->
+                    assertTrue("room_master_table must hold the schema identity", cursor.moveToFirst())
+                    cursor.getString(0)
+                }
+            val schema = schemaFile().readText()
+            assertTrue(
+                "the exported schema must declare version 1",
+                Regex(""""version"\s*:\s*1\b""").containsMatchIn(schema),
+            )
+            assertTrue(
+                "the opened database must match app/schemas/…/1.json",
+                schema.contains(identity),
+            )
+
+            val repository = RoomSubscriptionRepository(database.subscriptionDao())
+            repository.add(netflix()).getOrThrow()
+            assertEquals(1, repository.observeSubscriptions().first().size)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun schemaFile(): File = listOf(
+        File("schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
+        File("app/schemas/com.diy.paymenttracker.data.AppDatabase/1.json"),
+    ).first { it.isFile }
+
     /** Every column of every row, as SQLite returns it — the "byte-identical" comparison. */
     private fun rawRows(database: AppDatabase): Map<Long, List<String>> {
         val cursor = database.openHelper.readableDatabase.query("SELECT * FROM subscriptions ORDER BY id")
@@ -270,6 +349,7 @@ class SubscriptionDeletePersistenceTest {
 
     private companion object {
         const val RESTART_DB = "delete-restart-test.db"
+        const val SCHEMA_DB = "schema-version-test.db"
         val EXPORTED_AT: Instant = Instant.parse("2026-12-14T10:00:00Z")
     }
 }

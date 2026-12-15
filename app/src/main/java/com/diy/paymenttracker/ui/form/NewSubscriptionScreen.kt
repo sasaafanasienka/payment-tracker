@@ -2,6 +2,7 @@ package com.diy.paymenttracker.ui.form
 
 import android.app.DatePickerDialog
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -68,9 +71,10 @@ import com.diy.paymenttracker.ui.theme.LedgerText
 /**
  * The subscription form: every field the story asks for, plus the live interval phrase.
  *
- * Adding and editing share this one screen and one layout — only the header title and the save
- * label change with [NewSubscriptionUiState.isEditing], so an edit looks like the form the user
- * already knows rather than a second surface (REQ-01, REQ-02).
+ * Adding and editing share this one screen and one layout. With [NewSubscriptionUiState.isEditing]
+ * the header title and the save label change, and a stored id adds the delete action and its
+ * confirmation dialog; an edit therefore looks like the form the user already knows rather than a
+ * second surface (REQ-01, REQ-02).
  */
 @Composable
 fun NewSubscriptionScreen(
@@ -89,13 +93,16 @@ fun NewSubscriptionScreen(
     onDeleteConfirm: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    // While the delete is in flight, back must not hide the form: its failure message has to land
+    // somewhere the user can see it (REQ-10).
+    BackHandler(enabled = state.isDeleting) {}
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
             title = if (state.isEditing) "Изменить подписку" else "Новая подписка",
             leading = {
                 // The mockup labels this icon "Назад"; the label also lets a test leave the form.
                 LedgerIconButton(
-                    onClick = onBack,
+                    onClick = { if (!state.isDeleting) onBack() },
                     modifier = Modifier.semantics { contentDescription = "Назад" },
                 ) {
                     ChevronLeftIcon(modifier = Modifier.size(18.dp))
@@ -176,10 +183,11 @@ fun NewSubscriptionScreen(
                     color = LedgerColors.InkSecondary,
                     textAlign = TextAlign.Center,
                 )
-                // REQ-01: only a stored row can be deleted, so the add form keeps its layout.
-                if (state.isEditing) {
+                // REQ-01: only a stored row can be deleted, so the add form keeps its layout and a
+                // vanished row offers no action that could only fail.
+                if (state.isEditing && state.draft.subscriptionId != null) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    DeleteAction(enabled = !state.isDeleting, onClick = onDeleteRequested)
+                    DeleteAction(isDeleting = state.isDeleting, onClick = onDeleteRequested)
                 }
             }
         }
@@ -188,7 +196,7 @@ fun NewSubscriptionScreen(
     // REQ-02, REQ-03: the confirmation names the stored service; dismissing it writes nothing.
     if (state.isDeleteDialogVisible) {
         DeleteConfirmationDialog(
-            name = state.storedName ?: state.draft.name,
+            name = state.storedName.orEmpty(),
             onConfirm = onDeleteConfirm,
             onDismiss = onDeleteDismissed,
         )
@@ -197,23 +205,31 @@ fun NewSubscriptionScreen(
 
 /**
  * The form's one destructive action: a full-width text action under the save button, so it is
- * visible on a saved subscription without competing with the form's indigo primary button.
+ * visible on a saved subscription without competing with the form's indigo primary button. The
+ * in-flight state is written into the label and its grey colour, and the target stays at least
+ * 48dp with a description for TalkBack.
  */
 @Composable
-private fun DeleteAction(enabled: Boolean, onClick: () -> Unit) {
+private fun DeleteAction(isDeleting: Boolean, onClick: () -> Unit) {
+    val enabled = !isDeleting
+    val label = if (isDeleting) "Удаление…" else "Удалить подписку"
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 48.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                if (!enabled) disabled()
+            }
             .clip(LedgerShapes.Full)
-            .clickable(enabled = enabled, onClick = onClick)
-            .semantics { role = Role.Button },
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "Удалить подписку",
+            text = label,
             style = LedgerText.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-            color = LedgerColors.Coral,
+            color = if (enabled) LedgerColors.Coral else LedgerColors.InkDisabled,
         )
     }
 }
@@ -228,6 +244,12 @@ private fun DeleteConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val displayName = name.trim()
+    val body = if (displayName.isEmpty()) {
+        "Подписка исчезнет из списка, календаря и сумм месяца. Отменить это не получится."
+    } else {
+        "«$displayName» исчезнет из списка, календаря и сумм месяца. Отменить это не получится."
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = LedgerColors.Raised,
@@ -236,7 +258,7 @@ private fun DeleteConfirmationDialog(
         },
         text = {
             Text(
-                text = "«$name» исчезнет из списка, календаря и сумм месяца. Отменить это не получится.",
+                text = body,
                 style = LedgerText.Body,
                 color = LedgerColors.InkSecondary,
             )
