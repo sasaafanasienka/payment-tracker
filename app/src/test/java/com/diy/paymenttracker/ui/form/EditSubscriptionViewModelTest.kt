@@ -197,6 +197,34 @@ class EditSubscriptionViewModelTest {
     }
 
     @Test
+    fun `a zero-decimal currency round-trips through the form unchanged`() = runTest(testDispatcher) {
+        val jpy = Subscription(
+            id = 9L,
+            name = "Manga",
+            amountMinor = 1500L,
+            currency = "JPY",
+            intervalUnit = IntervalUnit.MONTH,
+            intervalCount = 1,
+            firstPaymentDate = LocalDate.of(2026, 10, 15),
+        )
+        val repository = InMemorySubscriptionRepository(listOf(jpy))
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 9L)
+        advanceUntilIdle()
+
+        // INV-1: JPY has no minor-unit fraction, so 1500 is prefilled and parsed back as 1500.
+        assertEquals("1500", viewModel.state.value.draft.amountText)
+        assertEquals(1500L, viewModel.state.value.draft.amountMinor)
+        assertTrue(viewModel.state.value.canSave)
+
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.updateCalls)
+        assertEquals(0, repository.addCalls)
+        assertEquals(jpy, repository.stored.single())
+    }
+
+    @Test
     fun `the add mode stays an insert with no id`() = runTest(testDispatcher) {
         val repository = InMemorySubscriptionRepository()
         val viewModel = NewSubscriptionViewModel(repository)

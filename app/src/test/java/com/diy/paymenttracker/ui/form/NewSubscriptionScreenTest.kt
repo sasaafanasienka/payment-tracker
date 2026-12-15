@@ -1,14 +1,28 @@
 package com.diy.paymenttracker.ui.form
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.diy.paymenttracker.domain.IntervalUnit
+import com.diy.paymenttracker.testing.InMemorySubscriptionRepository
 import com.diy.paymenttracker.ui.theme.LedgerTheme
 import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,14 +31,16 @@ import org.robolectric.annotation.Config
 
 /**
  * REQ-02, REQ-05, REQ-06, REQ-07, REQ-08 and REQ-12 on the real Compose tree: every field is
- * present, and the save action is disabled exactly when a validation rule fails.
+ * present, and the save action is disabled exactly when a validation rule fails. The edit-only
+ * surface is covered here too: the title, the save label, the delete action and its dialog, the
+ * in-flight delete state, and back being ignored while that delete is being written.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class NewSubscriptionScreenTest {
 
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun `the form shows name amount currency interval unit count and first payment date`() {
@@ -97,7 +113,180 @@ class NewSubscriptionScreenTest {
         compose.onNodeWithText("Сохранить подписку").assertIsDisplayed()
     }
 
-    private fun showForm(state: NewSubscriptionUiState) {
+    @Test
+    fun `the edit mode changes the title the save label and shows the delete action`() {
+        showForm(editState())
+
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+        compose.onNodeWithText("Новая подписка").assertDoesNotExist()
+        compose.onNodeWithText("Сохранить изменения").assertIsEnabled()
+        compose.onNodeWithText("Сохранить подписку").assertDoesNotExist()
+        compose.onNodeWithText("Удалить подписку").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the add form has no delete action`() {
+        showForm(NewSubscriptionUiState(draft = validDraft()))
+
+        compose.onNodeWithText("Новая подписка").assertIsDisplayed()
+        compose.onNodeWithText("Удалить подписку").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a vanished row offers no delete action and reports a non-retryable message`() {
+        showForm(
+            NewSubscriptionUiState(
+                draft = SubscriptionDraft(),
+                isEditing = true,
+                errorMessage = NewSubscriptionViewModel.OPEN_ERROR,
+            ),
+        )
+
+        compose.onNodeWithText("Удалить подписку").assertDoesNotExist()
+        compose.onNodeWithText(NewSubscriptionViewModel.OPEN_ERROR).performScrollTo().assertIsDisplayed()
+        assertFalse(
+            "the vanished-row message must not invite a retry",
+            NewSubscriptionViewModel.OPEN_ERROR.contains("Попробуйте"),
+        )
+    }
+
+    @Test
+    fun `the delete confirmation names the stored service and its buttons call back`() {
+        var confirms = 0
+        var dismisses = 0
+        showForm(
+            editState(isDeleteDialogVisible = true),
+            onDeleteDismissed = { dismisses += 1 },
+            onDeleteConfirm = { confirms += 1 },
+        )
+
+        compose.onNodeWithText("Удалить подписку?").assertIsDisplayed()
+        compose.onNodeWithText("«Netflix»", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Удалить").performClick()
+        assertEquals(1, confirms)
+        compose.onNodeWithText("Отмена").performClick()
+        assertEquals(1, dismisses)
+    }
+
+    @Test
+    fun `a blank stored name renders a sensible confirmation without the draft fallback`() {
+        showForm(
+            editState(
+                draft = editDraft().copy(name = "Draft Name"),
+                storedName = "   ",
+                isDeleteDialogVisible = true,
+            ),
+        )
+
+        // The fallback was dropped: an unsaved draft name never becomes the record's name.
+        compose.onNodeWithText("«Draft Name»", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("«»", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(
+            "Подписка исчезнет из списка, календаря и сумм месяца. Отменить это не получится.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a delete in flight disables and relabels the action`() {
+        var requests = 0
+        showForm(editState(isDeleting = true), onDeleteRequested = { requests += 1 })
+
+        compose.onNodeWithText("Удаление…").assertIsDisplayed()
+        compose.onNodeWithText("Удалить подписку").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Удаление…")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(0, requests)
+    }
+
+    @Test
+    fun `the delete action has a description and a 48dp touch target`() {
+        showForm(editState())
+
+        compose.onNodeWithContentDescription("Удалить подписку")
+            .assertIsDisplayed()
+            .assertTouchHeightIsEqualTo(48.dp)
+    }
+
+    @Test
+    fun `the back button and system back are ignored while a delete is in flight`() {
+        var backs = 0
+        var hostBacks = 0
+        val state = editState(isDeleting = true)
+        compose.setContent {
+            LedgerTheme {
+                BackHandler { hostBacks += 1 }
+                NewSubscriptionScreen(
+                    state = state,
+                    onNameChange = {},
+                    onAmountChange = {},
+                    onCurrencyChange = {},
+                    onUnitChange = {},
+                    onCountChange = {},
+                    onDateChange = {},
+                    onSave = {},
+                    onBack = { backs += 1 },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        assertEquals(0, backs)
+        assertEquals(0, hostBacks)
+    }
+
+    @Test
+    fun `typing into a failed-load edit form and saving never inserts and shows the error`() {
+        val repository = InMemorySubscriptionRepository(emptyList())
+        compose.setContent {
+            LedgerTheme {
+                val viewModel = remember { NewSubscriptionViewModel(repository, editingId = 7L) }
+                val state by viewModel.state.collectAsState()
+                NewSubscriptionScreen(
+                    state = state,
+                    onNameChange = viewModel::onNameChange,
+                    onAmountChange = viewModel::onAmountChange,
+                    onCurrencyChange = viewModel::onCurrencyChange,
+                    onUnitChange = viewModel::onUnitChange,
+                    onCountChange = viewModel::onCountChange,
+                    onDateChange = viewModel::onDateChange,
+                    onSave = viewModel::save,
+                    onBack = {},
+                    onDeleteRequested = viewModel::onDeleteRequested,
+                    onDeleteDismissed = viewModel::onDeleteDismissed,
+                    onDeleteConfirm = viewModel::confirmDelete,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        // The failed load leaves the edit form with no stored id and its own message.
+        compose.onNodeWithText("Изменить подписку").assertIsDisplayed()
+        compose.onNodeWithText("Удалить подписку").assertDoesNotExist()
+        compose.onNodeWithText(NewSubscriptionViewModel.OPEN_ERROR).performScrollTo().assertIsDisplayed()
+
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("Ghost")
+        compose.onAllNodes(hasSetTextAction())[1].performTextInput("9,99")
+        compose.onNodeWithText("Сохранить изменения").performClick()
+        compose.waitForIdle()
+
+        // A missing stored id is an error state, never an insert.
+        assertEquals(0, repository.addCalls)
+        assertEquals(0, repository.updateCalls)
+        compose.onNodeWithText(NewSubscriptionViewModel.OPEN_ERROR).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun showForm(
+        state: NewSubscriptionUiState,
+        onBack: () -> Unit = {},
+        onDeleteRequested: () -> Unit = {},
+        onDeleteDismissed: () -> Unit = {},
+        onDeleteConfirm: () -> Unit = {},
+    ) {
         compose.setContent {
             LedgerTheme {
                 NewSubscriptionScreen(
@@ -109,7 +298,10 @@ class NewSubscriptionScreenTest {
                     onCountChange = {},
                     onDateChange = {},
                     onSave = {},
-                    onBack = {},
+                    onBack = onBack,
+                    onDeleteRequested = onDeleteRequested,
+                    onDeleteDismissed = onDeleteDismissed,
+                    onDeleteConfirm = onDeleteConfirm,
                 )
             }
         }
@@ -122,5 +314,20 @@ class NewSubscriptionScreenTest {
         intervalUnit = IntervalUnit.MONTH,
         intervalCountText = "1",
         firstPaymentDate = LocalDate.of(2026, 10, 15),
+    )
+
+    private fun editDraft() = validDraft().copy(subscriptionId = 7L)
+
+    private fun editState(
+        draft: SubscriptionDraft = editDraft(),
+        storedName: String? = "Netflix",
+        isDeleting: Boolean = false,
+        isDeleteDialogVisible: Boolean = false,
+    ) = NewSubscriptionUiState(
+        draft = draft,
+        isEditing = true,
+        storedName = storedName,
+        isDeleteDialogVisible = isDeleteDialogVisible,
+        isDeleting = isDeleting,
     )
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.diy.paymenttracker.data.SubscriptionRepository
 import com.diy.paymenttracker.domain.IntervalUnit
+import com.diy.paymenttracker.domain.Subscription
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,13 +59,18 @@ class NewSubscriptionViewModel(
     fun save() {
         val current = _state.value
         if (!current.canSave) return
+        // The form's mode decides add vs edit, never the draft's id: a failed load leaves the
+        // draft without an id, and that must be an error instead of a silent insert.
+        if (editingId != null && current.draft.subscriptionId == null) {
+            _state.update { it.copy(errorMessage = OPEN_ERROR) }
+            return
+        }
         val subscription = current.draft.toSubscription() ?: return
-        val editing = current.draft.subscriptionId != null
         _state.update { it.copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
             // The same outcome type either way: an edit rewrites, an add inserts a new row.
             val outcome: Result<Unit> =
-                if (editing) repository.update(subscription) else repository.add(subscription).map { Unit }
+                if (editingId != null) repository.update(subscription) else repository.add(subscription).map { Unit }
             outcome
                 .onSuccess { _state.update { state -> state.copy(isSaving = false, isSaved = true) } }
                 .onFailure {
@@ -77,26 +83,31 @@ class NewSubscriptionViewModel(
 
     private fun load(id: Long) {
         viewModelScope.launch {
-            val stored = try {
-                repository.find(id)
+            val result: Result<Subscription?> = try {
+                Result.success(repository.find(id))
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (_: Exception) {
-                null
+            } catch (error: Exception) {
+                Result.failure(error)
             }
             _state.update { current ->
-                if (stored == null) {
-                    // The row is gone: keep the form open on an invalid draft so save stays
-                    // disabled, and say why.
-                    current.copy(isLoading = false, errorMessage = OPEN_ERROR)
-                } else {
-                    // REQ-02: the stored name is what the delete confirmation names, not an
-                    // unsaved edit of the field.
-                    current.copy(
-                        isLoading = false,
-                        draft = SubscriptionDraft.from(stored),
-                        storedName = stored.name,
-                    )
+                when {
+                    result.isFailure -> current.copy(isLoading = false, errorMessage = LOAD_ERROR)
+                    result.getOrNull() == null -> {
+                        // The row is gone: keep the form open on an invalid draft so save stays
+                        // disabled, and say why. Retrying cannot bring the record back.
+                        current.copy(isLoading = false, errorMessage = OPEN_ERROR)
+                    }
+                    else -> {
+                        val stored = requireNotNull(result.getOrNull())
+                        // REQ-02: the stored name is what the delete confirmation names, not an
+                        // unsaved edit of the field.
+                        current.copy(
+                            isLoading = false,
+                            draft = SubscriptionDraft.from(stored),
+                            storedName = stored.name,
+                        )
+                    }
                 }
             }
         }
@@ -108,7 +119,7 @@ class NewSubscriptionViewModel(
      */
     fun onDeleteRequested() {
         val current = _state.value
-        if (current.draft.subscriptionId == null || current.isDeleting) return
+        if (current.draft.subscriptionId == null || current.isDeleting || current.isSaving) return
         _state.update { it.copy(isDeleteDialogVisible = true, errorMessage = null) }
     }
 
@@ -122,7 +133,7 @@ class NewSubscriptionViewModel(
     fun confirmDelete() {
         val current = _state.value
         val id = current.draft.subscriptionId ?: return
-        if (!current.isDeleteDialogVisible || current.isDeleting) return
+        if (!current.isDeleteDialogVisible || current.isDeleting || current.isSaving) return
         _state.update { it.copy(isDeleteDialogVisible = false, isDeleting = true, errorMessage = null) }
         viewModelScope.launch {
             repository.delete(id)
@@ -146,7 +157,8 @@ class NewSubscriptionViewModel(
 
     companion object {
         const val SAVE_ERROR = "Не удалось сохранить подписку. Попробуйте ещё раз."
-        const val OPEN_ERROR = "Не удалось открыть подписку. Попробуйте ещё раз."
+        const val OPEN_ERROR = "Подписка не найдена. Возможно, её уже удалили."
+        const val LOAD_ERROR = "Не удалось открыть подписку. Попробуйте ещё раз."
         const val DELETE_ERROR = "Не удалось удалить подписку. Попробуйте ещё раз."
     }
 }

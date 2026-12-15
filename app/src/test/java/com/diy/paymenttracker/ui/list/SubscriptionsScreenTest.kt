@@ -94,6 +94,25 @@ class SubscriptionsScreenTest {
     }
 
     @Test
+    fun `tapping a row passes that subscription to the callback`() {
+        val netflix = monthlyNetflix()
+        var tapped: Subscription? = null
+        compose.setContent {
+            LedgerTheme {
+                SubscriptionsScreen(
+                    subscriptions = listOf(netflix),
+                    onAddClick = {},
+                    onSubscriptionClick = { tapped = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Netflix").performClick()
+
+        assertEquals(netflix, tapped)
+    }
+
+    @Test
     fun `the next due date of a subscription anchored on the 31st clamps to the short month (REQ-18, REQ-23)`() {
         val anchoredOnThe31st = Subscription(
             name = "Хостинг",

@@ -172,6 +172,71 @@ class DeleteSubscriptionViewModelTest {
         assertEquals(3, repository.stored.size)
     }
 
+    @Test
+    fun `a save during an in-flight delete is ignored`() = runTest(testDispatcher) {
+        val repository = repository()
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 2L)
+        advanceUntilIdle()
+
+        viewModel.onDeleteRequested()
+        viewModel.confirmDelete()
+        assertTrue(viewModel.state.value.isDeleting)
+
+        // The delete owns the row until it settles: the form cannot save over it meanwhile.
+        viewModel.onNameChange("Adobe Acrobat")
+        viewModel.onAmountChange("99,99")
+        assertFalse(viewModel.state.value.canSave)
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(0, repository.updateCalls)
+        assertEquals(0, repository.addCalls)
+        assertEquals(1, repository.deleteCalls)
+        assertTrue(viewModel.state.value.isDeleted)
+    }
+
+    @Test
+    fun `a delete request during an in-flight save is ignored`() = runTest(testDispatcher) {
+        val repository = repository()
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 2L)
+        advanceUntilIdle()
+
+        viewModel.onAmountChange("99,99")
+        viewModel.save()
+        assertTrue(viewModel.state.value.isSaving)
+
+        viewModel.onDeleteRequested()
+
+        assertFalse(viewModel.state.value.isDeleteDialogVisible)
+        advanceUntilIdle()
+        assertEquals(1, repository.updateCalls)
+        assertEquals(0, repository.deleteCalls)
+        assertEquals(3, repository.stored.size)
+        assertTrue(viewModel.state.value.isSaved)
+    }
+
+    @Test
+    fun `confirming a delete during an in-flight save is ignored`() = runTest(testDispatcher) {
+        val repository = repository()
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 2L)
+        advanceUntilIdle()
+
+        viewModel.onDeleteRequested()
+        assertTrue(viewModel.state.value.isDeleteDialogVisible)
+        viewModel.onAmountChange("99,99")
+        viewModel.save()
+        assertTrue(viewModel.state.value.isSaving)
+
+        viewModel.confirmDelete()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.updateCalls)
+        assertEquals(0, repository.deleteCalls)
+        assertEquals(3, repository.stored.size)
+        assertEquals(9999L, repository.stored[1].amountMinor)
+        assertFalse(viewModel.state.value.isDeleted)
+    }
+
     private fun repository() = InMemorySubscriptionRepository(listOf(netflix(), adobe(), yandexPlus()))
 
     private fun netflix() = Subscription(

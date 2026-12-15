@@ -111,5 +111,5 @@ data class NewSubscriptionUiState(
     val isDeleted: Boolean = false,
 ) {
     val canSave: Boolean
-        get() = draft.canSave && !isSaving && !isLoading
+        get() = draft.canSave && !isSaving && !isLoading && !isDeleting
 }
