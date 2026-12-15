@@ -93,16 +93,18 @@ fun NewSubscriptionScreen(
     onDeleteConfirm: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    // While the delete is in flight, back must not hide the form: its failure message has to land
-    // somewhere the user can see it (REQ-10).
-    BackHandler(enabled = state.isDeleting) {}
+    // The screen owns leaving the form: while a save or a delete is in flight, back waits so the
+    // failure message has somewhere to appear (REQ-10, REQ-11).
+    BackHandler {
+        if (state.canLeave) onBack()
+    }
     Column(modifier = modifier.fillMaxSize().background(LedgerColors.Canvas)) {
         LedgerHeader(
             title = if (state.isEditing) "Изменить подписку" else "Новая подписка",
             leading = {
                 // The mockup labels this icon "Назад"; the label also lets a test leave the form.
                 LedgerIconButton(
-                    onClick = { if (!state.isDeleting) onBack() },
+                    onClick = { if (state.canLeave) onBack() },
                     modifier = Modifier.semantics { contentDescription = "Назад" },
                 ) {
                     ChevronLeftIcon(modifier = Modifier.size(18.dp))
@@ -187,7 +189,11 @@ fun NewSubscriptionScreen(
                 // vanished row offers no action that could only fail.
                 if (state.isEditing && state.draft.subscriptionId != null) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    DeleteAction(isDeleting = state.isDeleting, onClick = onDeleteRequested)
+                    DeleteAction(
+                        isDeleting = state.isDeleting,
+                        enabled = state.canLeave,
+                        onClick = onDeleteRequested,
+                    )
                 }
             }
         }
@@ -210,8 +216,9 @@ fun NewSubscriptionScreen(
  * 48dp with a description for TalkBack.
  */
 @Composable
-private fun DeleteAction(isDeleting: Boolean, onClick: () -> Unit) {
-    val enabled = !isDeleting
+private fun DeleteAction(isDeleting: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    // A save in flight owns the form too, so the action is disabled until no write is running.
+    val actionEnabled = enabled && !isDeleting
     val label = if (isDeleting) "Удаление…" else "Удалить подписку"
     Box(
         modifier = Modifier
@@ -220,16 +227,16 @@ private fun DeleteAction(isDeleting: Boolean, onClick: () -> Unit) {
             .semantics {
                 role = Role.Button
                 contentDescription = label
-                if (!enabled) disabled()
+                if (!actionEnabled) disabled()
             }
             .clip(LedgerShapes.Full)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = actionEnabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = LedgerText.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-            color = if (enabled) LedgerColors.Coral else LedgerColors.InkDisabled,
+            color = if (actionEnabled) LedgerColors.Coral else LedgerColors.InkDisabled,
         )
     }
 }

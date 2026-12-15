@@ -49,9 +49,13 @@ import java.time.LocalDate
  * epic does not need it.
  */
 @Composable
-fun PaymentTrackerApp(modifier: Modifier = Modifier) {
+fun PaymentTrackerApp(
+    modifier: Modifier = Modifier,
+    repository: SubscriptionRepository? = null,
+) {
     val application = LocalContext.current.applicationContext as PaymentTrackerApplication
-    val repository: SubscriptionRepository = application.container.subscriptionRepository
+    val subscriptionRepository: SubscriptionRepository =
+        repository ?: application.container.subscriptionRepository
     val settings: SettingsRepository = application.container.settingsRepository
     val fxRates: FxRates = application.container.fxRates
     val backup: BackupRepository = application.container.backupRepository
@@ -65,17 +69,20 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
     var editingId by rememberSaveable { mutableLongStateOf(NO_SUBSCRIPTION) }
     val today = remember { LocalDate.now() }
 
-    BackHandler(enabled = showForm) { showForm = false }
+    // The form screen owns leaving the form (its one policy waits for an in-flight save or delete).
+    // Outside the form, back returns to the calendar.
     BackHandler(enabled = !showForm && tab != AppTab.CALENDAR) { tab = AppTab.CALENDAR }
 
-    val listFactory = remember(repository) {
-        viewModelFactory { initializer { SubscriptionsViewModel(repository) } }
+    val listFactory = remember(subscriptionRepository) {
+        viewModelFactory { initializer { SubscriptionsViewModel(subscriptionRepository) } }
     }
-    val calendarFactory = remember(repository, settings, fxRates) {
-        viewModelFactory { initializer { CalendarViewModel(repository, settings = settings, fx = fxRates) } }
+    val calendarFactory = remember(subscriptionRepository, settings, fxRates) {
+        viewModelFactory {
+            initializer { CalendarViewModel(subscriptionRepository, settings = settings, fx = fxRates) }
+        }
     }
-    val settingsFactory = remember(settings, fxRates, repository) {
-        viewModelFactory { initializer { SettingsViewModel(settings, fxRates, repository) } }
+    val settingsFactory = remember(settings, fxRates, subscriptionRepository) {
+        viewModelFactory { initializer { SettingsViewModel(settings, fxRates, subscriptionRepository) } }
     }
     val backupFactory = remember(backup, files) {
         viewModelFactory { initializer { BackupViewModel(backup, files) } }
@@ -101,16 +108,12 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
         // REQ-01, REQ-03: the one form serves both modes; a stored id switches it to editing.
         // Each open gets its own view model, so a second open never inherits the previous draft.
         val editing = editingId.takeIf { it != NO_SUBSCRIPTION }
-        val formFactory = remember(repository, editing) {
-            viewModelFactory { initializer { NewSubscriptionViewModel(repository, editing) } }
+        val formFactory = remember(subscriptionRepository, editing) {
+            viewModelFactory { initializer { NewSubscriptionViewModel(subscriptionRepository, editing) } }
         }
         val formViewModel: NewSubscriptionViewModel =
             viewModel(key = "subscription-form-$formSession", factory = formFactory)
         val formState by formViewModel.state.collectAsStateWithLifecycle()
-
-        // REQ-10: while the delete is in flight the form owns the screen; a failure message must
-        // still have somewhere to appear. The inner handler consumes back before the outer one.
-        BackHandler(enabled = formState.isDeleting) {}
 
         LaunchedEffect(formState.isSaved, formState.isDeleted) {
             if (formState.isSaved) {
@@ -132,9 +135,9 @@ fun PaymentTrackerApp(modifier: Modifier = Modifier) {
             onCountChange = formViewModel::onCountChange,
             onDateChange = formViewModel::onDateChange,
             onSave = formViewModel::save,
-            // REQ-10: leaving writes nothing — the draft is the only thing that changed — and a
-            // delete in flight keeps the form open so its failure can be reported.
-            onBack = { if (!formState.isDeleting) showForm = false },
+            // Leaving writes nothing — the draft is the only thing that changed. The screen's own
+            // guard keeps the form open while a write is in flight (REQ-10, REQ-11).
+            onBack = { showForm = false },
             onDeleteRequested = formViewModel::onDeleteRequested,
             onDeleteDismissed = formViewModel::onDeleteDismissed,
             onDeleteConfirm = formViewModel::confirmDelete,

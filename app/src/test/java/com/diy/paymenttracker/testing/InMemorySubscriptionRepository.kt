@@ -1,5 +1,6 @@
 package com.diy.paymenttracker.testing
 
+import com.diy.paymenttracker.data.SubscriptionGoneException
 import com.diy.paymenttracker.data.SubscriptionRepository
 import com.diy.paymenttracker.domain.Subscription
 import kotlinx.coroutines.flow.Flow
@@ -35,13 +36,19 @@ class InMemorySubscriptionRepository(
     /** Set to true to simulate a database that refuses every delete. */
     var failDeletes: Boolean = false
 
+    /** Set to true to simulate a database that refuses the form's initial read. */
+    var failFinds: Boolean = false
+
     /** The stored rows as they are right now. */
     val stored: List<Subscription>
         get() = rows.value
 
     override fun observeSubscriptions(): Flow<List<Subscription>> = rows.asStateFlow()
 
-    override suspend fun find(id: Long): Subscription? = rows.value.firstOrNull { it.id == id }
+    override suspend fun find(id: Long): Subscription? {
+        if (failFinds) throw IllegalStateException("database refused the read")
+        return rows.value.firstOrNull { it.id == id }
+    }
 
     override suspend fun add(subscription: Subscription): Result<Long> {
         addCalls += 1
@@ -58,7 +65,7 @@ class InMemorySubscriptionRepository(
         }
         val index = rows.value.indexOfFirst { it.id == subscription.id }
         if (index < 0) {
-            return Result.failure(NoSuchElementException("no subscription with id ${subscription.id}"))
+            return Result.failure(SubscriptionGoneException("no subscription with id ${subscription.id}"))
         }
         rows.value = rows.value.toMutableList().also { it[index] = subscription }
         return Result.success(Unit)
@@ -71,7 +78,7 @@ class InMemorySubscriptionRepository(
         }
         val index = rows.value.indexOfFirst { it.id == id }
         if (index < 0) {
-            return Result.failure(NoSuchElementException("no subscription with id $id"))
+            return Result.failure(SubscriptionGoneException("no subscription with id $id"))
         }
         rows.value = rows.value.toMutableList().also { it.removeAt(index) }
         return Result.success(Unit)

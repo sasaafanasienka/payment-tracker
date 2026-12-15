@@ -164,3 +164,24 @@ context: ["AGENTS.md", "DESIGN.md", "_bmad-output/design/key-screens.html"]
 - false вЂ” "B-REQ-12 write a file is proven as text only": the SAF/JsonFileStore path is unchanged by this diff; the payload it carries is the changed part and is tested.
 - low, not worth fixing вЂ” "typing before the load completes is overwritten": the window is the load duration and no data is lost permanently; a fix adds UI states beyond a direct correction.
 - low, not worth fixing вЂ” "transient empty-draft render in edit mode": a sub-second flash with save already disabled.
+
+### 2026-12-15 (re-review of the fixes)
+
+**Summary:** 0 decision-needed, 11 patch, 0 defer, 2 rejected. Second pass over the fixes themselves; no high finding, the original defect is gone. The remaining issues are one misreported error state, two dead-or-hidden controls, and test gaps.
+
+- [x] [Review][Patch] The retryable load failure is unpinned and reported as a deletion — give the fake a failing find, and have save report the load failure rather than the vanished-row message [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionViewModel.kt:62]
+- [x] [Review][Patch] The delete action stays live during an in-flight save — disable it on isSaving as well [app/src/main/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreen.kt:188]
+- [x] [Review][Patch] An in-flight save can be abandoned, hiding SAVE_ERROR — apply the same leave policy as the delete [app/src/main/java/com/diy/paymenttracker/ui/PaymentTrackerApp.kt:113]
+- [x] [Review][Patch] The real-app test does not exercise the guards it was written for — cover a failed delete with a back attempt during it [app/src/test/java/com/diy/paymenttracker/ui/PaymentTrackerAppTest.kt]
+- [x] [Review][Patch] The blank-name test cannot detect the fallback's return — use storedName = null with a distinct draft name and assert the draft name's absence [app/src/test/java/com/diy/paymenttracker/ui/form/NewSubscriptionScreenTest.kt:171]
+- [x] [Review][Patch] A row that vanishes after load is invited to retry — carry a row-gone reason through update/delete failures [app/src/main/java/com/diy/paymenttracker/data/SubscriptionRepository.kt]
+- [x] [Review][Patch] The schema test proves fresh creation, not a migration-free reopen — reopen the same file and assert the seeded row survives [app/src/test/java/com/diy/paymenttracker/data/SubscriptionDeletePersistenceTest.kt]
+- [x] [Review][Patch] schemaFile() fails opaquely — assert with both candidate paths in the message [app/src/test/java/com/diy/paymenttracker/data/SubscriptionDeletePersistenceTest.kt:396]
+- [x] [Review][Patch] The annual totals assertion can pass vacuously — assert the pre-delete annual total first [app/src/test/java/com/diy/paymenttracker/data/SubscriptionDeletePersistenceTest.kt:326]
+- [x] [Review][Patch] Back blocking lives in three places — collapse to one source of truth [app/src/main/java/com/diy/paymenttracker/ui/PaymentTrackerApp.kt:68]
+- [x] [Review][Patch] No retry-after-refusal coverage — flip the repository from failing to succeeding and confirm the retry removes the row [app/src/test/java/com/diy/paymenttracker/ui/form/DeleteSubscriptionFlowTest.kt]
+
+**Rejected**
+
+- low, not worth fixing — "the error text can sit off-screen in the scrollable form": a persistent error area is a UI change beyond a direct correction, and the forms are short enough to keep it visible.
+- low, not worth fixing — "LOAD_ERROR promises a retry with no control": leaving the form and reopening the row is the retry, and changing only the copy is cosmetic.

@@ -157,6 +157,49 @@ class EditSubscriptionViewModelTest {
     }
 
     @Test
+    fun `a throwing load keeps LOAD_ERROR and save writes nothing`() = runTest(testDispatcher) {
+        val repository = InMemorySubscriptionRepository(listOf(netflix)).apply { failFinds = true }
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 7L)
+        advanceUntilIdle()
+
+        assertEquals(NewSubscriptionViewModel.LOAD_ERROR, viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isLoading)
+        assertFalse(viewModel.state.value.canSave)
+
+        // Naming and pricing the draft must not turn the retryable read failure into a "deleted"
+        // report: save repeats LOAD_ERROR and never writes.
+        viewModel.onNameChange("Ghost")
+        viewModel.onAmountChange("9,99")
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(NewSubscriptionViewModel.LOAD_ERROR, viewModel.state.value.errorMessage)
+        assertEquals(0, repository.addCalls)
+        assertEquals(0, repository.updateCalls)
+        assertEquals(0, repository.deleteCalls)
+        assertEquals(netflix, repository.stored.single())
+    }
+
+    @Test
+    fun `a save after the row vanished reports the non-retryable message`() = runTest(testDispatcher) {
+        val repository = InMemorySubscriptionRepository(listOf(netflix))
+        val viewModel = NewSubscriptionViewModel(repository, editingId = 7L)
+        advanceUntilIdle()
+        assertTrue(repository.delete(7L).isSuccess)
+
+        viewModel.onNameChange("Ghost")
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(NewSubscriptionViewModel.OPEN_ERROR, viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isSaved)
+        assertFalse(viewModel.state.value.isSaving)
+        assertEquals(0, repository.addCalls)
+        assertEquals(1, repository.updateCalls)
+        assertTrue(repository.stored.isEmpty())
+    }
+
+    @Test
     fun `the edit mode keeps the same three save rules`() = runTest(testDispatcher) {
         val viewModel = NewSubscriptionViewModel(InMemorySubscriptionRepository(listOf(netflix)), editingId = 7L)
         advanceUntilIdle()

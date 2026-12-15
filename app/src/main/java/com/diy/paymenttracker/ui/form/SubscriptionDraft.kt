@@ -112,4 +112,11 @@ data class NewSubscriptionUiState(
 ) {
     val canSave: Boolean
         get() = draft.canSave && !isSaving && !isLoading && !isDeleting
+
+    /**
+     * Leaving while a save or a delete is in flight would hide its failure message, so the one
+     * leave policy is: back waits for the write to settle.
+     */
+    val canLeave: Boolean
+        get() = !isSaving && !isDeleting
 }

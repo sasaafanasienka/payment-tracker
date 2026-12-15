@@ -184,6 +184,31 @@ class DeleteSubscriptionFlowTest {
         assertEquals(netflix(), repository.stored[0])
     }
 
+    @Test
+    fun `a refused delete can be retried and the second attempt removes the row`() {
+        val repository = repository().apply { failDeletes = true }
+        show(repository)
+
+        compose.onNodeWithText("Netflix").performClick()
+        compose.onNodeWithText("Удалить подписку").performClick()
+        compose.onNodeWithText("Удалить").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(NewSubscriptionViewModel.DELETE_ERROR).assertIsDisplayed()
+        assertEquals(3, repository.stored.size)
+
+        // The repository recovers; the action is live again and the retry removes the row.
+        repository.failDeletes = false
+        compose.onNodeWithText("Удалить подписку").performClick()
+        compose.onNodeWithText("Удалить").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Изменить подписку").assertDoesNotExist()
+        compose.onNodeWithText("Netflix").assertDoesNotExist()
+        assertEquals(2, repository.deleteCalls)
+        assertEquals(listOf(2L, 3L), repository.stored.map { it.id })
+    }
+
     private fun show(repository: SubscriptionRepository) {
         compose.setContent {
             LedgerTheme {
